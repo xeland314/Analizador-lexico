@@ -1,0 +1,63 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Compilar binarios y publicar release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar bison y flex
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bison flex
+
+      - name: Instalar Zig 0.15.2
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.15.2
+
+      - name: Tests
+        run: zig build test --summary all
+
+      # bison y flex se ejecutan en el host; Zig compila el C para cada destino.
+      - name: Compilar y empaquetar
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for target in x86_64-linux-musl aarch64-linux-musl x86_64-windows x86_64-macos aarch64-macos; do
+            echo "::group::$target"
+            prefix="out/$target"
+            zig build -Doptimize=ReleaseSafe -Dtarget="$target" --prefix "$prefix"
+            name="calculadora-$VERSION-$target"
+            stage="stage/$name"
+            mkdir -p "$stage"
+            cp README.md LICENSE "$stage/"
+            if [[ "$target" == *windows* ]]; then
+              cp "$prefix/bin/calculadora.exe" "$stage/"
+              (cd stage && zip -r "../dist/$name.zip" "$name")
+            else
+              cp "$prefix/bin/calculadora" "$stage/"
+              tar -C stage -czf "dist/$name.tar.gz" "$name"
+            fi
+            echo "::endgroup::"
+          done
+          zig build -Doptimize=ReleaseSmall -Dtarget=wasm32-wasi --prefix out/wasm32-wasi
+          cp out/wasm32-wasi/bin/calculadora.wasm "dist/calculadora-$VERSION-wasm32-wasi.wasm"
+          (cd dist && sha256sum -- * > SHA256SUMS.txt)
+          ls -l dist
+
+      - name: Publicar release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
