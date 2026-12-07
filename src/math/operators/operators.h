@@ -33,6 +33,13 @@ typedef enum {
     OP_NOR       /* nor */
 } OpCode;
 
+/**
+ * Trunca `x` a int como el cast (int)x, pero sin comportamiento indefinido:
+ * NaN y los valores fuera de rango dan INT_MIN, igual que la instrucción de
+ * conversión de x86 (así el resultado no cambia en la plataforma habitual).
+ */
+int to_int(double x);
+
 /** Aplica el operador `op` a `a` y `b`. */
 double apply_operator(int op, double a, double b);
 

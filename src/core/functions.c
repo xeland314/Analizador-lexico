@@ -60,8 +60,14 @@ static double eval_body(const char *body)
 static double call_user_function(const char *name, const char *def, const ArgList *args)
 {
     static int depth = 0;
+    /* Al superar el límite se aborta toda la cadena de llamadas, no solo la
+       más profunda: con f(x) => f(x) + f(x) cada nivel volvería a llamar
+       hasta el límite y serían 2^128 llamadas. */
+    static int aborting = 0;
+    if (aborting) return NAN;
     if (depth >= MAX_DEPTH) {
         fprintf(stderr, "%sRecursión demasiado profunda en %s()%s\n", PROJO, name, NORMAL);
+        aborting = 1;
         return NAN;
     }
 
@@ -88,6 +94,7 @@ static double call_user_function(const char *name, const char *def, const ArgLis
     depth++;
     double result = eval_body(body);
     depth--;
+    if (depth == 0) aborting = 0;
 
     /* Restaura el ámbito anterior (en orden inverso por si hay repetidos). */
     while (count-- > 0) {
