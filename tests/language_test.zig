@@ -84,6 +84,14 @@ test "Conversiones: un solo token CONV para todas las bases" {
     try expectApprox(1, "hex(2^8 - 1)\n1");
 }
 
+test "Literales romanos exactos y rom() fuera de rango" {
+    try expectApprox(3214, "r\"mmmCCXIV\"");
+    // El mayor literal que admite el patrón léxico.
+    try expectApprox(399_999_999, "r\"YYYUYSUQSOQMOCMXCIX\"");
+    // Por encima de 2^53 - 1 rom() responde "Sin representación." sin romper el análisis.
+    try expectApprox(5, "rom(2^53 - 1)\nrom(2^53)\nrom(4e18 - 1)\n5");
+}
+
 test "Asignaciones compuestas con un solo token ASSIGN" {
     _ = try evaluate("v = 2");
     try expectApprox(5, "v += 3");

@@ -110,7 +110,13 @@ FUNCDEF     {ID}{WS}"("{WS}{ID}({WS}","{WS}{ID})*{WS}")"{WS}("=>"|"->")[^\n]*
 
     /* --- Números --- */
 {DECIMAL}                           { lval->real = strtod(yytext, NULL); return TK_NUM; }
-{ROMANO}                            { lval->real = roman_to_decimal(yytext + 2); return TK_NUM; }
+{ROMANO}                            {
+        /* Se acumula en 64 bits y solo se pasa a double si es exacto (< 2^53). */
+        uint64_t n = roman_to_u64(yytext + 2);
+        if (n <= ROMAN_MAX_SAFE) { lval->real = (double)n; return TK_NUM; }
+        printf("Romano fuera de rango (máximo 2^53 - 1): %s\n", yytext);
+        return TK_ERROR;
+    }
 {BASADO}                            {
         if (parse_based_literal(yytext, &lval->real)) return TK_NUM;
         printf("Dígito fuera de la base: %s\n", yytext);

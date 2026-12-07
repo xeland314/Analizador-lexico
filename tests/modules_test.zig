@@ -29,11 +29,12 @@ extern fn parse_based_literal(text: [*:0]const u8, out: *f64) c_int;
 // --- src/math/romans ---
 const RomanLines = extern struct { // Debe coincidir con romans.h
     bars: c_int,
-    lines: [6][128]u8,
+    lines: [5][128]u8, // ROMAN_MAX_BARS
     letters: [128]u8,
 };
 extern fn roman_format_lines(num: f64, out: *RomanLines) c_int;
 extern fn roman_to_decimal(str: [*:0]const u8) f64;
+extern fn roman_to_u64(str: [*:0]const u8) u64;
 
 // --- src/core/symbols.zig ---
 extern fn symbol_set(name: [*:0]const u8, value: f64) void;
@@ -275,9 +276,8 @@ test "roman: tantas líneas de rayas como niveles de ×1000" {
         \\___
         \\___
         \\___
-        \\___
         \\III
-    , roman(3e18, &buf).?);
+    , roman(3e15, &buf).?);
     try expectEqualStrings(
         \\ _
         \\ _
@@ -290,7 +290,7 @@ test "roman: tantas líneas de rayas como niveles de ×1000" {
     const cases = [_]struct { n: f64, bars: c_int }{
         .{ .n = 3999, .bars = 0 }, .{ .n = 4000, .bars = 1 },   .{ .n = 999_999, .bars = 1 },
         .{ .n = 1e6, .bars = 2 },  .{ .n = 999_999_999, .bars = 2 }, .{ .n = 1e9, .bars = 3 },
-        .{ .n = 1e12, .bars = 4 }, .{ .n = 1e15, .bars = 5 },   .{ .n = 1e18, .bars = 6 },
+        .{ .n = 1e12, .bars = 4 }, .{ .n = 1e15, .bars = 5 },   .{ .n = 9_007_199_254_740_991, .bars = 5 },
     };
     for (cases) |c| {
         try expectEqual(@as(c_int, 0), roman_format_lines(c.n, &r));
@@ -313,16 +313,23 @@ test "roman: cada línea de rayas cubre a la de arriba" {
 
 test "roman: solo ASCII (sin glifos ni caracteres combinantes)" {
     var buf: [1024]u8 = undefined;
-    for ([_]f64{ 0, 4000, 9000, 49_000, 400_000, 4e6, 3_999_999_999, 3.9e18 }) |n| {
+    for ([_]f64{ 0, 4000, 9000, 49_000, 400_000, 4e6, 3_999_999_999, 9_007_199_254_740_991 }) |n| {
         for (roman(n, &buf).?) |c| try expect(c < 0x80);
     }
 }
 
-test "roman: límites" {
+test "roman: límites (|n| < 2^53)" {
     var buf: [1024]u8 = undefined;
-    try expect(roman(3e18, &buf) != null);
-    try expect(roman(-3e18, &buf) != null);
-    try expectEqual(@as(?[]const u8, null), roman(4e18, &buf));
+    const max: f64 = 9_007_199_254_740_991; // 2^53 - 1
+    try expect(roman(max, &buf) != null);
+    try expect(roman(-max, &buf) != null);
+    // Con decimales solo cuenta la parte entera (2^52 - 0.5 sí es representable).
+    var buf2: [1024]u8 = undefined;
+    try expectEqualStrings(roman(4_503_599_627_370_495, &buf2).?, roman(4_503_599_627_370_495.5, &buf).?);
+    try expectEqual(@as(?[]const u8, null), roman(9_007_199_254_740_992, &buf)); // 2^53
+    try expectEqual(@as(?[]const u8, null), roman(-9_007_199_254_740_992, &buf));
+    try expectEqual(@as(?[]const u8, null), roman(1e16, &buf));
+    try expectEqual(@as(?[]const u8, null), roman(4e18 - 1, &buf)); // antes daba letras erróneas
     try expectEqual(@as(?[]const u8, null), roman(-4e18, &buf));
     try expectEqual(@as(?[]const u8, null), roman(std.math.inf(f64), &buf));
     try expectEqual(@as(?[]const u8, null), roman(std.math.nan(f64), &buf));
@@ -340,6 +347,13 @@ test "roman_to_decimal" {
     try expectEqual(@as(f64, 0), roman_to_decimal(""));
 }
 
+test "roman_to_u64: entero exacto en 64 bits" {
+    try expectEqual(@as(u64, 1994), roman_to_u64("MCMXCIV"));
+    try expectEqual(@as(u64, 399_999_999), roman_to_u64("YYYUYSUQSOQMOCMXCIX")); // mayor literal r"..."
+    try expectEqual(@as(f64, 399_999_999), roman_to_decimal("YYYUYSUQSOQMOCMXCIX"));
+    try expectEqual(@as(u64, 0), roman_to_u64(""));
+}
+
 test "roman: ida y vuelta" {
     var r: RomanLines = undefined;
     var n: f64 = 1;
@@ -347,6 +361,51 @@ test "roman: ida y vuelta" {
         try expectEqual(@as(c_int, 0), roman_format_lines(n, &r));
         try expectEqual(n, roman_to_decimal(@ptrCast(&r.letters)));
     }
+}
+
+/// Reconstruye el entero a partir de las líneas: cada grupo de letras vale
+/// lo que dice el romano clásico por 1000^(rayas sobre él).
+fn roman_lines_value(r: *const RomanLines) u64 {
+    const letters = std.mem.sliceTo(&r.letters, 0);
+    const bars: usize = @intCast(r.bars);
+    var total: u64 = 0;
+    var start: usize = if (letters.len > 0 and letters[0] == '-') 1 else 0;
+    var k: usize = bars;
+    while (true) : (k -= 1) {
+        // Fin del grupo con k rayas: largo de la línea con k rayas (o todas las letras si k = 0).
+        const end = if (k == 0) letters.len else std.mem.sliceTo(&r.lines[bars - k], 0).len;
+        var group: [128:0]u8 = undefined;
+        @memcpy(group[0 .. end - start], letters[start..end]);
+        group[end - start] = 0;
+        total += roman_to_u64(&group) * std.math.pow(u64, 1000, k);
+        start = end;
+        if (k == 0) break;
+    }
+    return total;
+}
+
+test "roman: ida y vuelta exacta con valores grandes" {
+    var r: RomanLines = undefined;
+    const cases = [_]u64{
+        4000,                  1_234_567,             3_888_888_888_888,
+        1_000_000_000_000_001 / 1000, 9_007_199_254_740_991, 9_007_199_254_740_990,
+        8_999_999_999_999_999,
+    };
+    for (cases) |n| {
+        try expectEqual(@as(c_int, 0), roman_format_lines(@floatFromInt(n), &r));
+        try expectEqual(n, roman_lines_value(&r));
+    }
+
+    // El máximo, letra a letra: 9|007|199|254|740|991 con 5..0 rayas.
+    var buf: [1024]u8 = undefined;
+    try expectEqualStrings(
+        \\__
+        \\_____
+        \\__________
+        \\_______________
+        \\____________________
+        \\IXVIICXCIXCCLIVDCCXLCMXCI
+    , roman(9_007_199_254_740_991, &buf).?);
 }
 
 test "Tabla de símbolos" {

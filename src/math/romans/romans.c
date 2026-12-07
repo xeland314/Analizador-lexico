@@ -6,6 +6,7 @@
 
 #include <ctype.h>
 #include <math.h>
+#include <stdint.h>
 #include <string.h>
 
 #define GROUP_LEN 16 /* el grupo más largo (1..3999) es MMMDCCCLXXXVIII: 15 letras */
@@ -27,10 +28,11 @@ int roman_format_lines(double num, RomanLines *out)
 {
     memset(out, 0, sizeof *out);
 
+    /* Solo enteros exactos en double: |n| < 2^53 (NaN e infinito fallan la comparación). */
     double entero = trunc(num);
-    if (isnan(entero) || fabs(entero) >= ROMAN_LIMIT) return -1;
+    if (!(fabs(entero) < ROMAN_LIMIT)) return -1;
 
-    unsigned long long n = (unsigned long long)fabs(entero);
+    uint64_t n = (uint64_t)fabs(entero);
     if (n == 0) {
         strcpy(out->letters, "N"); /* nulla */
         return 0;
@@ -69,27 +71,35 @@ int roman_format_lines(double num, RomanLines *out)
     return 0;
 }
 
-double roman_to_decimal(const char *str)
+uint64_t roman_to_u64(const char *str)
 {
     /* Alfabeto extendido del analizador léxico para escribir romanos grandes en ASCII. */
-    static const char  simbolos[] = "YWUTSRQPONMDCLXVI";
-    static const double valores[] = {
+    static const char     simbolos[] = "YWUTSRQPONMDCLXVI";
+    static const uint64_t valores[]  = {
         100000000, 50000000, 10000000, 5000000, 1000000, 500000,
         100000, 50000, 10000, 5000, 1000, 500, 100, 50, 10, 5, 1
     };
 
-    double total = 0, anterior = 0;
+    uint64_t total = 0, anterior = 0;
     if (str == NULL) return 0;
 
     /* Recorrido izquierda a derecha: si un símbolo supera al anterior,
-       el anterior debía restarse (se sumó una vez, se resta dos veces). */
+       el anterior debía restarse (se sumó una vez, se resta dos veces).
+       No hay desbordamiento por abajo: `anterior` ya está en `total`, luego
+       total + v - 2*anterior >= v - anterior > 0. */
     for (const char *p = str; *p; p++) {
         const char *pos = strchr(simbolos, toupper((unsigned char)*p));
         if (pos == NULL) continue;      /* ignora ajenos */
-        double v = valores[pos - simbolos];
+        uint64_t v = valores[pos - simbolos];
+        if (total > UINT64_MAX - v) return UINT64_MAX; /* satura */
         total += v;
         if (v > anterior) total -= 2 * anterior;
         anterior = v;
     }
     return total;
+}
+
+double roman_to_decimal(const char *str)
+{
+    return (double)roman_to_u64(str);
 }

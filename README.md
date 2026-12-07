@@ -101,7 +101,9 @@ Al **imprimir**, a partir de 4 000 se usa el [vínculo](https://es.wikipedia.org
 ROM:    IIICMXCIV
 ```
 
-`II` lleva 3 rayas (2 × 10⁹), `I` lleva 2 (1 × 10⁶) y `CMXCIV` lleva 1 (994 × 10³). Por debajo de 4 000 se usa el romano clásico (`MMM`). El rango llega hasta ±4 × 10¹⁸ y el 0 se escribe `N` (*nulla*).
+`II` lleva 3 rayas (2 × 10⁹), `I` lleva 2 (1 × 10⁶) y `CMXCIV` lleva 1 (994 × 10³). Por debajo de 4 000 se usa el romano clásico (`MMM`) y el 0 se escribe `N` (*nulla*).
+
+**Rango:** `rom(n)` acepta enteros con |n| < 2⁵³, es decir, hasta ±9 007 199 254 740 991 (5 líneas de rayas como máximo). Los valores de la calculadora son `double`, que solo representan todos los enteros de forma exacta hasta 2⁵³; por encima, un mismo valor corresponde a varios enteros (`2^53 + 1` se guarda como `2^53`) y el romano mostraría cifras que no se escribieron, así que se responde `Sin representación.`. La conversión se hace con enteros de 64 bits, igual que la lectura de los literales `r"..."`, que se rechazan con un error léxico si superan ese máximo (con el alfabeto extendido no pasan de 399 999 999).
 
 **Nota:** solo es capaz de representar números romanos enteros. En caso de querer transformar un número con decimales, el programa solo representará la parte entera.
 
@@ -342,6 +344,10 @@ literalB = 1.0296
 ---
 
 ## Changelog
+
+### Sin publicar
+
+- Romanos exactos: la conversión usa enteros de 64 bits y el rango de `rom(n)` pasa de ±4 × 10¹⁸ a |n| < 2⁵³ (±9 007 199 254 740 991), el mayor entero que un `double` representa sin ambigüedad. Antes, por ejemplo, `rom(4e18 - 1)` mostraba letras erróneas.
 
 ### v3.1 — Edición de línea
 

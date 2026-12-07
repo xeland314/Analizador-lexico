@@ -11,7 +11,7 @@ static void capacidadMaxima(void)
 {
     printf("%sCapacidad máxima de la calculadora:%s\n", CCELESTE, NORMAL);
     printf("\tRANGO NUMÉRICO: %s[ 2^63 , -2^63 ]%s\n", NMORADO, NORMAL);
-    printf("\tRANGO ROMANO: %s( -4·10^18 , 4·10^18 )%s\n", NMORADO, NORMAL);
+    printf("\tRANGO ROMANO: %s[ -(2^53 - 1) , 2^53 - 1 ] (±9 007 199 254 740 991)%s\n", NMORADO, NORMAL);
     printf("\t(Desde 4000: cada '_' apilado encima de una letra la multiplica por 1 000)\n");
 }
 
