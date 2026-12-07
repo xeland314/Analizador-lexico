@@ -18,7 +18,7 @@ jobs:
     name: Compilar y probar (Linux)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Instalar bison y flex
         run: |
