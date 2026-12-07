@@ -36,11 +36,15 @@ export fn symbol_remove(name: [*c]const u8) callconv(.c) void {
     if (variables.fetchRemove(std.mem.span(name))) |kv| allocator.free(kv.key);
 }
 
+extern fn printf(format: [*:0]const u8, ...) c_int;
+
+/// Usa printf de C para compartir el mismo stdout (y su orden) que el resto del programa.
 export fn symbol_print_table() callconv(.c) void {
-    std.debug.print("\n--- Tabla de Símbolos ---\n", .{});
+    _ = printf("\n--- Tabla de Símbolos ---\n");
     var it = variables.iterator();
     while (it.next()) |entry| {
-        std.debug.print("{s} = {d:.4}\n", .{ entry.key_ptr.*, entry.value_ptr.* });
+        const name = entry.key_ptr.*;
+        _ = printf("%.*s = %.4f\n", @as(c_int, @intCast(name.len)), name.ptr, entry.value_ptr.*);
     }
 }
 

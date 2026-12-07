@@ -1,4 +1,10 @@
 		[4;36mRECONOCEDOR DE EXPRESIONES MATEMÁTICAS[0m
+
+--- Tabla de Símbolos ---
+resultado_final = 1.0296
+literalC = 2.0000
+literalA = -2.0000
+literalB = 1.0296
 [1;31m	BIN:	[0m-10
 [1;31m	TER:	[0m-2
 [1;31m	CUA:	[0m-2

@@ -13,9 +13,27 @@ extern fn yy_scan_string(str: [*c]const u8) ?*anyopaque;
 extern fn yy_delete_buffer(buffer: *anyopaque) void;
 extern fn yyparse(ctx: *ParserContext) c_int;
 
+// El ejecutor de tests de Zig usa el descriptor 1 para hablar con `zig build`,
+// así que la salida del programa (printf de C) se desvía a /dev/null. También
+// stderr, para que los errores de sintaxis esperados no ensucien el informe.
+extern var stdout: ?*anyopaque;
+extern var stderr: ?*anyopaque;
+extern fn fopen(path: [*:0]const u8, mode: [*:0]const u8) ?*anyopaque;
+var silenced = false;
+
+fn silenceProgramOutput() void {
+    if (silenced) return;
+    if (fopen("/dev/null", "w")) |devnull| {
+        stdout = devnull;
+        stderr = devnull;
+    }
+    silenced = true;
+}
+
 /// Analiza `source` tal cual y devuelve el contexto final.
 /// is_sub_eval = 1 evita imprimir cada resultado durante los tests.
 pub fn run(source: []const u8) !ParserContext {
+    silenceProgramOutput();
     var buf: [2048]u8 = undefined;
     const text = try std.fmt.bufPrintZ(&buf, "{s}", .{source});
 

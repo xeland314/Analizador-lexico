@@ -1,5 +1,18 @@
 # Reconocedor de expresiones matemáticas
 
+Calculadora de consola construida con **Flex** y **Bison**, compilada con **Zig**. Reconoce números en 11 sistemas de numeración, convierte entre ellos y ofrece un pequeño lenguaje con variables, funciones, condicionales y bloques.
+
+```
+                RECONOCEDOR DE EXPRESIONES MATEMÁTICAS
+› hip(a, b) => sqrt(a^2 + b^2)
+Función registrada: hip(a,b) => sqrt(a^2 + b^2)
+› hip(3, 4)
+        >>      5.0000000000000000
+› rom(4500)
+                __
+        ROM:    IVD
+```
+
 ## Introducción
 
 El analizador léxico es el encargado de reconocer y recuperarse de errores en las distintas etapas de compilación, además de ser la primera etapa en el proceso llevado a cabo dentro de un compilador. En el presente informe se explica con profundidad el desarrollo de un reconocedor de sistemas numéricos, destacando la importancia del uso de expresiones regulares para cumplir con los objetivos.
@@ -14,10 +27,10 @@ Construir un reconocedor léxico óptimo que tenga las siguientes capacidades:
 - Distinguir signos de apertura y cierre.
 - Reconocer funciones matemáticas.
 
-Implementar una gramática ambigua capaz de emular las operaciones que realiza una calculadora:
+Implementar una gramática, sin conflictos y basada en niveles de precedencia, capaz de emular las operaciones que realiza una calculadora:
 
 - Resolución y traducción de operaciones básicas.
-- Utilizar operaciones con símbolos unarios: ```-1```, ```---1```, ```--+-1```, etc.
+- Utilizar operaciones con símbolos unarios: ```-1```, ```- -1```, ```-+-1```, etc.
 - Manejar funciones trigonométricas e hiperbólicas.
 - Manejar operaciones con signos de agrupación: ```()[]{}```
 
@@ -36,7 +49,7 @@ Se requiere que el programa reconozca los distintos sistemas numéricos y respon
 |     Binario | (b\|B) | [0-1]       |   b"1111"  |
 |    Ternario | (t\|T) | [0-2]       |    T"12"   |
 | Cuaternario | (c\|C) | [0-3]       |    c"22"   |
-|    Quinario | (q\|Q) | [0-4]       |   -q"11"   |
+|    Quinario | (q\|Q) o (p\|P) | [0-4]       |   -q"11"   |
 |     Senario | (x\|X) | [0-5]       |   x"100"   |
 |      Heptal | (s\|S) | [0-6]       |    s"21"   |
 |       Octal | (o\|O) | [0-7]       |    o"7"    |
@@ -45,16 +58,14 @@ Se requiere que el programa reconozca los distintos sistemas numéricos y respon
 | Hexadecimal | (h\|H) | [0-9a-fA-F] |    H"F"    |
 |      Romano | (r\|R) |             | r"mmmCCXIV"|
 
-El programa tiene la capacidad de reconocer números en todas los sistemas numéricos descritos en la tabla superior. **No olvide acotar los números entre comillas**.
+El programa tiene la capacidad de reconocer números en todos los sistemas numéricos descritos en la tabla superior. **No olvide acotar los números entre comillas**.
 
 Además, cabe añadir, es capaz de reconocer números en esas bases con decimales. Por ejemplo: ```b"111.11"``` que corresponde al número ```7.75```.
-En el caso de los números binarios, no están en complemento a 2.
-
-*Nota: Los números en bases distintas a la decimal deben estar acotados entre comillas.*
+En el caso de los números binarios, no están en complemento a 2. Si un dígito no pertenece a la base (por ejemplo `b"102"`), se informa un error léxico y se descarta la línea.
 
 ### Extensión de los números romanos
 
-Los números romanos se representand con las siguientes letras:
+Los números romanos se representan con las siguientes letras:
 
 |  Letra | Valor  |
 |:------:|-------:|
@@ -96,6 +107,79 @@ ROM:    IIICMXCIV
 
 ---
 
+## El lenguaje
+
+Cada línea es una expresión (se imprime su resultado), una asignación o un comando. Las palabras reservadas no distinguen mayúsculas.
+
+### Operadores
+
+De menor a mayor precedencia:
+
+| Nivel | Operadores | Asociatividad |
+|------:|------------|:-------------:|
+| 1 | `c ? a : b` (ternario) | derecha |
+| 2 | `\|\|`, `nor` | izquierda |
+| 3 | `xor` | izquierda |
+| 4 | `&&` | izquierda |
+| 5 | `==`, `!=` | izquierda |
+| 6 | `<`, `<=`, `>`, `>=` | izquierda |
+| 7 | `+`, `-` | izquierda |
+| 8 | `*`, `/`, `%` | izquierda |
+| 9 | `-x`, `+x`, `!x` (unarios) | — |
+| 10 | `^` | derecha |
+| 11 | `x!` (factorial), `xº` / `x°` / `x deg` (grados a radianes) | — |
+
+Así, `-2^2 = -4`, `2^3^2 = 512` y `2^3! = 64`. Además: `|x|` (valor absoluto), agrupación con `( )` y `[ ]`, constantes `pi` y `euler`.
+
+### Variables
+
+```
+x = 10          # asignación
+x += 5          # también -=, *=, /=
+x++  ++x  x--  --x
+```
+
+Las variables no definidas valen 0. `tabla_de_valores` (o `registro_de_valores`) muestra todas.
+
+### Funciones
+
+Predefinidas (sin distinguir mayúsculas): `sin/sen`, `cos`, `tan`, `sec`, `csc/cosec`, `ctg/cot/cotan`, `asin/asen/arcsen`, `acos/arccos`, `atan/arctan`, `atan2(y, x)`, `sinh/senh`, `cosh`, `tanh`, `asinh/asenh`, `acosh`, `atanh`, `sqrt`, `cbrt`, `exp`, `log/ln`, `log10`, `log2`, `abs`, `gamma`, `hypot(x, y)`.
+
+Definidas por el usuario, con `=>` o `->` y hasta 10 parámetros:
+
+```
+cuad(x) => x * x
+hip(a, b) -> sqrt(cuad(a) + cuad(b))
+fact(n) => n <= 1 ? 1 : n * fact(n - 1)
+```
+
+Los parámetros son locales (no modifican variables globales con el mismo nombre) y se admite recursión hasta 128 niveles. Si el nombre es una variable y no una función, `k(3)` es la multiplicación `k * 3`.
+
+### Bloques y condicionales
+
+Un bloque `{ ... }` separa sentencias con `;` o saltos de línea y vale lo que su última sentencia:
+
+```
+{ base = 3; altura = 4; base * altura / 2 }
+if (x > 10) { x * 2 } else { 0 }
+```
+
+Un `if` sin `else` vale 0 si la condición es falsa. La rama no elegida de un `if` o de `?:` no ejecuta asignaciones, `++`/`--` ni llamadas a funciones.
+
+### Comandos
+
+| Comando | Acción |
+|---------|--------|
+| `convertir(n)` / `convert(n)` / `cambio_de_base(n)` | Muestra `n` en todas las bases |
+| `bin(n)`, `trn(n)`, `ctn(n)`, `qui(n)`/`ptl(n)`, `snr(n)`, `hep(n)`/`hpt(n)`, `oct(n)`, `nnr(n)`, `dec(n)`, `hex(n)`/`hxd(n)`, `rom(n)` | Muestra `n` en una base |
+| `print(expr)` | Imprime el valor de una expresión |
+| `printline()` | Línea divisoria |
+| `tabla_de_valores` | Lista las variables |
+| `help` / `info` | Ayuda |
+| `exit` / `close` / `end` | Termina (también `Ctrl-D`) |
+
+Los comentarios van entre almohadillas: `# esto es un comentario #`, en cualquier parte de una línea. Si una línea tiene un error, se informa y se continúa con la siguiente.
+
 ## Estructura del proyecto
 
 ```
@@ -114,9 +198,17 @@ ROM:    IIICMXCIV
 │   │   ├── operators/        # apply_operator(): toda la aritmética binaria
 │   │   ├── builtins/         # sin, cos, sqrt, ... (tabla de alias)
 │   │   ├── base_conversion/  # Literales b"..", h"..", ... y conversiones
-│   │   └── romans/           # Romanos con vínculo Unicode
-│   └── ui/                   # Colores ANSI y ayuda
-├── tests/parser_test.zig
+│   │   └── romans/           # Romanos con rayas apiladas (vínculo)
+│   └── ui/
+│       ├── line_editor.zig   # Edición de línea: flechas, historial, atajos
+│       ├── help.c/.h         # Texto de ayuda
+│       └── colors.h          # Colores ANSI
+├── tests/
+│   ├── main.zig              # Punto de entrada de `zig build test`
+│   ├── parser_test.zig       # Aritmética, precedencia, variables, funciones
+│   ├── language_test.zig     # Comandos, errores, bloques, if, recursión
+│   ├── modules_test.zig      # Operadores, builtins, bases, romanos, símbolos
+│   └── editor_test.zig       # Editor de línea, tecla por tecla
 ├── examples/                 # entrada.txt y su salida
 └── docs/imgs/
 ```
@@ -130,11 +222,17 @@ La gramática es LALR(1) puro (`%expect 0`, sin GLR). Para lograrlo se reutiliza
 - Las conversiones (`bin`, `hex`, `rom`, `convertir`, ...) son un único token `CONV` que lleva la base.
 - La definición `f(a, b) => cuerpo` la reconoce entera el lexer (token `FUNCDEF`), lo que elimina el conflicto entre definir y llamar a una función.
 - `{ ... }` es siempre un bloque (`;` o salto de línea separan sentencias).
-- Las ramas no elegidas de `if`/`?:` se analizan sin efectos, por lo que la recursión funciona: `fact(n) => n <= 1 ? 1 : n * fact(n-1)`.
+- Las ramas no elegidas de `if`/`?:` se analizan sin efectos (`ctx->skip`), por lo que la recursión termina.
+- El parser es reentrante (`%define api.pure full`): llamar a una función de usuario evalúa su cuerpo con una nueva llamada a `yyparse`.
+
+Como `++` y `--` son incremento y decremento, `---1` es un error: hay que separar los signos (`- - -1`).
 
 ### Zig
 
-La tabla de símbolos (`src/core/symbols.zig`) usa un `StringHashMap` de Zig exportado con ABI de C, y `zig build` actúa como compilador de C, ejecuta bison/flex y permite compilar a WASM.
+`zig build` actúa como compilador de C, ejecuta bison y flex y permite compilar a WASM. Además hay dos módulos escritos en Zig y exportados con ABI de C:
+
+- `src/core/symbols.zig`: tabla de símbolos y de funciones con `StringHashMap`.
+- `src/ui/line_editor.zig`: editor de línea en modo raw (termios), conectado al lexer mediante `YY_INPUT`.
 
 ## Ejecución y Compilación
 
@@ -144,6 +242,7 @@ make run        # o: zig build run
 make test       # o: zig build test
 make wasm       # o: zig build -Doptimize=ReleaseSmall -Dtarget=wasm32-wasi
 make example    # ejecuta examples/entrada.txt y regenera examples/salida.txt
+make install    # copia el ejecutable a /usr/local/bin/calculadora
 ```
 
 Bison y flex se ejecutan automáticamente desde `build.zig`; sus archivos generados quedan en `.zig-cache/`. La ruta de Zig del Makefile se puede cambiar con `make ZIG=zig`.
@@ -171,18 +270,24 @@ Si la entrada viene de un archivo o tubería (`< entrada.txt`), o en WASM y Wind
 * **Bison 3.x** y **Flex 2.6** en el `PATH`.
 * **Zig 0.15.2** o superior.
 
-## Ejemplos de Uso
+## Ejemplos de uso
 
-
-```bash
-# Entrada por consola
-y = 10
-x = y++ + 5
-x
->> 15.0000000000
-y
->> 11.0000000000
-convert(255)
+```
+› y = 10
+› x = y++ + 5
+› x
+        >>      15.0000000000000000
+› y
+        >>      11.0000000000000000
+› if (x > 10) { z = x * 2; z + 1 } else { 0 }
+        >>      31.0000000000000000
+› sen(90º) + h"FF" - b"101.1"
+        >>      250.5000000000000000
+› fact(n) => n <= 1 ? 1 : n * fact(n - 1)
+Función registrada: fact(n) => n <= 1 ? 1 : n * fact(n - 1)
+› fact(5)
+        >>      120.0000000000000000
+› convert(255)
         BIN:    11111111
         TER:    100110
         CUA:    3333
@@ -194,22 +299,45 @@ convert(255)
         DEC:    255.000000
         HEX:    FF
         ROM:    CCLV
-exit
-
+› exit
+Se han analizado 9 líneas.
 ```
 
-## Ejemplos de ejecución
+## Ejemplo de ejecución por archivo
 
-Se prepara algunas operaciones a realizar.
+[`examples/entrada.txt`](examples/entrada.txt) mezcla bases, funciones y comentarios:
 
-Se ejecuta en la consola: ```./zig-out/bin/calculadora < examples/entrada.txt > examples/salida.txt```
+```
+literalA = -+-cbrt([(100/o"12"/b"101")^r"Ii"]*-h"2")
+literalB = (cos([log(10000)]/o"4"-h"1")*r"C")^(b"0.10")/r"V"
+literalC = sqrt({ln(r"i")+sen(o"132"º)+ln(euler)}*b"1000")/2
+resultado_final = literalA + literalB + literalC
+tabla_de_valores
+convertir(literalA)
+...
+```
 
-Resultado:
+Se ejecuta con `make example` o `./zig-out/bin/calculadora < examples/entrada.txt > examples/salida.txt`, y produce [`examples/salida.txt`](examples/salida.txt):
 
+```
+--- Tabla de Símbolos ---
+resultado_final = 1.0296
+literalC = 2.0000
+literalA = -2.0000
+literalB = 1.0296
+        BIN:    -10
+        TER:    -2
+        ...
+        ROM:    -II
+```
+
+<details>
+<summary>Capturas de la versión original</summary>
 <p align="center">
   <img src="docs/imgs/Captura1.png" width="500" title="entrada.txt">
   <img src="docs/imgs/Captura2.png" width="500" title="salida.txt">
 </p>
+</details>
 
 ---
 
@@ -218,6 +346,7 @@ Resultado:
 ### v3.1 — Edición de línea
 
 - Flechas, historial (↑/↓), Inicio/Fin, Supr y atajos tipo readline en modo interactivo, implementados en Zig sin dependencias. Antes las flechas aparecían como `^[[A`.
+- `tabla_de_valores` imprime por la salida estándar (antes por stderr), así que vuelve a aparecer en `examples/salida.txt`.
 
 ### v3.0 — Gramática LALR sin conflictos y reorganización
 
