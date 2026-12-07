@@ -1,25 +1,21 @@
-#ifndef _INFO_H_
-#define _INFO_H_
-
 #include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include "colores.h"
+#include "ui/help.h"
+#include "ui/colors.h"
 
-void printline()
+void print_separator(void)
 {
     printf("%s---------------------------------------------------------------------------%s\n", HCELESTE, NORMAL);
 }
 
-void capacidadMaxima()
+static void capacidadMaxima(void)
 {
     printf("%sCapacidad máxima de la calculadora:%s\n", CCELESTE, NORMAL);
     printf("\tRANGO NUMÉRICO: %s[ 2^63 , -2^63 ]%s\n", NMORADO, NORMAL);
-    printf("\tRANGO ROMANO: %s[ 3 999 999 999 , -3 999 999 999 ]%s\n", NMORADO, NORMAL);
-    printf("\t(Límite de entrada por consola para romanos: %s399 999 999%s)\n", NAMARILLO, NORMAL);
+    printf("\tRANGO ROMANO: %s( -4·10^18 , 4·10^18 )%s\n", NMORADO, NORMAL);
+    printf("\t(Desde 4000: cada '_' apilado encima de una letra la multiplica por 1 000)\n");
 }
 
-void sistemasNumericos()
+static void sistemasNumericos(void)
 {
     printf("%sSistemas numéricos soportados (Acotar entre comillas):%s\n", CCELESTE, NORMAL);
     printf("\t%sBIN%s: b\"[0-1]\"   | %sTRN%s: t\"[0-2]\"   | %sCTN%s: c\"[0-3]\"\n", NROJO, NORMAL, NROJO, NORMAL, NROJO, NORMAL);
@@ -29,7 +25,7 @@ void sistemasNumericos()
     printf("\t%sEjemplo:%s b\"111.11\", H\"FF\", r\"mmmCCXIV\"\n", NAMARILLO, NORMAL);
 }
 
-void funcionesMatematicas()
+static void funcionesMatematicas(void)
 {
     printf("%sFunciones Matemáticas:%s\n", CCELESTE, NORMAL);
     printf("\t%sTrigonométricas:%s sen/sin, cos, tan, sec, csc, ctg\n", NVERDE, NORMAL);
@@ -41,11 +37,11 @@ void funcionesMatematicas()
     printf("\t      palabras reservadas. Case-insensitive: %sSIN(x)%s = %ssin(x)%s\n", NAMARILLO, NORMAL, NAMARILLO, NORMAL);
 }
 
-void operadoresYAsignaciones()
+static void operadoresYAsignaciones(void)
 {
     printf("%sOperadores y Variables:%s\n", CCELESTE, NORMAL);
     printf("\t%sBásicos:%s +, -, *, /, %%, ^, !, |, (), ? :\n", NAZUL, NORMAL);
-    printf("\t%sFunciones Inline:%s f(x) => x^2  (Usar => o ->)\n", NAZUL, NORMAL);
+    printf("\t%sFunciones Inline:%s f(x) => {x^2}  (Usar => o ->)\n", NAZUL, NORMAL);
     printf("\t%sComparación:%s ==, !=, <, <=, >, >=\n", NAZUL, NORMAL);
     printf("\t%sLógicos:%s &&, ||, !, XOR, NOR\n", NAZUL, NORMAL);
     printf("\t%sAsignación:%s = , += , -= , *= , /=\n", NAZUL, NORMAL);
@@ -53,46 +49,40 @@ void operadoresYAsignaciones()
     printf("\t%sVariables:%s x = 10, y = b\"1010\"\n", NAZUL, NORMAL);
 }
 
-void comandosEspeciales()
+static void comandosEspeciales(void)
 {
     printf("%sComandos y Conversiones:%s\n", CCELESTE, NORMAL);
-    printf("\t%sexit%s: Salir | %stable%s: Ver variables | %sprintl%s: Línea divisoria\n", NAMARILLO, NORMAL, NAMARILLO, NORMAL, NAMARILLO, NORMAL);
-    printf("\t%sCONVERT_ALL(n)%s: Muestra 'n' en todas las bases.\n", NAMARILLO, NORMAL);
+    printf("\t%sexit%s: Salir | %stabla_de_valores%s: Ver variables | %sprintline()%s: Línea divisoria\n", NAMARILLO, NORMAL, NAMARILLO, NORMAL, NAMARILLO, NORMAL);
+    printf("\t%sconvertir(n)%s: Muestra 'n' en todas las bases.\n", NAMARILLO, NORMAL);
     printf("\t%sBIN(n), HEX(n), ROM(n), ...%s: Convierte 'n' a la base indicada.\n", NAMARILLO, NORMAL);
 }
 
-void novedades()
+static void novedades(void)
 {
-    printf("%sNovedades - v2.1:%s\n", CCELESTE, NORMAL);
-    printf("\t%sGram\u00e1tica simplificada:%s las funciones matem\u00e1ticas ya no\n", NVERDE, NORMAL);
-    printf("\t  son palabras reservadas; evaluadas como %sidentificadores.%s\n", NAMARILLO, NORMAL);
-    printf("\t  Elimina conflictos de parser (antes: 38 S/R, ahora: 13 S/R).\n");
-    printf("\t%sFunciones de usuario multi-param:%s f(x,y) => x^2 + y^2\n", NVERDE, NORMAL);
-    printf("\t%sEvaluador builtin case-insensitive:%s SIN = Sin = sin = SEN\n", NVERDE, NORMAL);
-    printf("\t  Soporte de: sin, cos, tan, sec, csc, ctg, asin, acos, atan,\n");
-    printf("\t  atan2, sinh, cosh, tanh, asinh, acosh, atanh, sqrt, cbrt,\n");
-    printf("\t  exp, log/ln, log10, log2, abs, gamma, hypot\n");
-    printf("\t%sSoporte WASM:%s\n", NVERDE, NORMAL);
-    printf("\t  %szig build -Doptimize=ReleaseSmall -Dtarget=wasm32-wasi%s\n", NAMARILLO, NORMAL);
+    printf("%sNovedades - v3.0:%s\n", CCELESTE, NORMAL);
+    printf("\t%sGramática LALR sin conflictos:%s operadores agrupados por nivel\n", NVERDE, NORMAL);
+    printf("\t  de precedencia (antes: GLR con 13 S/R + 2 R/R).\n");
+    printf("\t%sFunciones de usuario funcionales:%s f(x,y) => {x^2 + y^2}\n", NVERDE, NORMAL);
+    printf("\t%sRomanos con vínculo:%s rayas '_' sobre las letras (4000 = IV con raya)\n", NVERDE, NORMAL);
+    printf("\t%sGrados:%s sin(90º) o sin(90 deg)\n", NVERDE, NORMAL);
 }
 
-void mostrarInfo()
+void show_help(void)
 {
-    printline();
+    print_separator();
     printf("\t\t%sAYUDA - RECONOCEDOR DE EXPRESIONES%s\n", SCELESTE, NORMAL);
-    printline();
+    print_separator();
     capacidadMaxima();
-    printline();
+    print_separator();
     sistemasNumericos();
-    printline();
+    print_separator();
     funcionesMatematicas();
-    printline();
+    print_separator();
     operadoresYAsignaciones();
-    printline();
+    print_separator();
     comandosEspeciales();
-    printline();
+    print_separator();
     novedades();
-    printline();
+    print_separator();
 }
 
-#endif

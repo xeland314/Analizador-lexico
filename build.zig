@@ -1,128 +1,91 @@
 const std = @import("std");
 
+/// Fuentes C escritas a mano (rutas relativas a src/).
+const c_sources = [_][]const u8{
+    "core/functions.c",
+    "math/operators/operators.c",
+    "math/builtins/math_builtins.c",
+    "math/base_conversion/base_conv.c",
+    "math/romans/romans.c",
+    "ui/help.c",
+};
+
+const c_flags = [_][]const u8{ "-std=c99", "-Wall", "-Wno-unused-function" };
+
+/// Archivos producidos por bison y flex.
+const Generated = struct {
+    parser: std.Build.LazyPath,
+    header: std.Build.LazyPath,
+    lexer: std.Build.LazyPath,
+};
+
+fn generate(b: *std.Build) Generated {
+    const bison = b.addSystemCommand(&.{ "bison", "-Wall", "-Werror" });
+    const header = bison.addPrefixedOutputFileArg("--defines=", "grammar.tab.h");
+    const parser = bison.addPrefixedOutputFileArg("--output=", "grammar.tab.c");
+    bison.addFileArg(b.path("src/language/grammar.y"));
+
+    const flex = b.addSystemCommand(&.{"flex"});
+    const lexer = flex.addPrefixedOutputFileArg("--outfile=", "lexer.c");
+    flex.addFileArg(b.path("src/language/lexer.l"));
+
+    return .{ .parser = parser, .header = header, .lexer = lexer };
+}
+
+/// Añade al artefacto todo el código de la calculadora salvo main.c.
+fn addCalculator(b: *std.Build, step: *std.Build.Step.Compile, gen: Generated, symbols: *std.Build.Step.Compile) void {
+    step.addIncludePath(b.path("src"));
+    step.addIncludePath(gen.header.dirname());
+    step.addCSourceFile(.{ .file = gen.parser, .flags = &c_flags });
+    // El código generado por flex no es nuestro: sin advertencias.
+    step.addCSourceFile(.{ .file = gen.lexer, .flags = &.{ "-std=c99", "-Wno-everything" } });
+    step.addCSourceFiles(.{ .root = b.path("src"), .files = &c_sources, .flags = &c_flags });
+    step.addObject(symbols);
+    step.linkLibC();
+}
+
 pub fn build(b: *std.Build) void {
-    const target = b.standardTargetOptions(.{
-        .default_target = .{
-            .cpu_model = .native,
-        },
-    });
-
+    const target = b.standardTargetOptions(.{ .default_target = .{ .cpu_model = .native } });
     const optimize = b.standardOptimizeOption(.{});
+    const is_wasm = target.result.cpu.arch == .wasm32;
 
-    // 1. Creamos un paso de compilación para el archivo Zig como un objeto
-    const tokens_obj = b.addObject(.{
-        .name = "tokens_logic",
+    const gen = generate(b);
+
+    const symbols = b.addObject(.{
+        .name = "symbols",
         .root_module = b.createModule(.{
-            .root_source_file = b.path("tokens.zig"),
+            .root_source_file = b.path("src/core/symbols.zig"),
             .target = target,
             .optimize = optimize,
         }),
     });
-    tokens_obj.linkLibC();
+    symbols.linkLibC();
 
-    // 2. Creamos el ejecutable, pero sin un root_source_file de Zig
+    // Ejecutable
     const exe = b.addExecutable(.{
         .name = "calculadora",
-        .root_module = b.createModule(.{
-            .target = target,
-            .optimize = optimize,
-        }),
+        .root_module = b.createModule(.{ .target = target, .optimize = optimize }),
     });
-
-    // Detectamos si el target es WASM para agregar flags específicos
-    const t = target.result;
-    const is_wasm = t.cpu.arch == .wasm32;
-
-    // 3. Añadimos los archivos C y el objeto de Zig al ejecutable
-    exe.addObject(tokens_obj);
-
-    // Flags base de C
-    const base_flags = &[_][]const u8{
-        "-std=c99",
-        "-Wno-everything",
-        "-D_USE_MATH_DEFINES",
-        "-DEINTR=4",
-    };
-
+    addCalculator(b, exe, gen, symbols);
+    exe.addCSourceFile(.{ .file = b.path("src/main.c"), .flags = &c_flags });
     if (is_wasm) {
-        // En WASM, bison genera setjmp.h que requiere la propuesta de Exception Handling.
-        // Usamos nuestro stub en wasm_compat/ que se incluye antes que el musl header.
-        exe.addIncludePath(b.path("wasm_compat"));
-        exe.addCSourceFiles(.{
-            .files = &.{
-                "gramatica.tab.c",
-                "lex.yy.c",
-                "funciones.c",
-                "math_2.c",
-            },
-            .flags = &.{
-                "-std=c99",
-                "-Wno-everything",
-                "-D_USE_MATH_DEFINES",
-                "-DEINTR=4",
-            },
-        });
         exe.rdynamic = true;
         exe.entry = .disabled;
-    } else {
-        exe.addCSourceFiles(.{
-            .files = &.{
-                "gramatica.tab.c",
-                "lex.yy.c",
-                "funciones.c",
-                "math_2.c",
-            },
-            .flags = base_flags,
-        });
     }
-
-    exe.linkLibC();
-
     b.installArtifact(exe);
 
-    // 4. Paso de tests
-    const exe_tests = b.addTest(.{
+    const run = b.addRunArtifact(exe);
+    if (b.args) |args| run.addArgs(args);
+    b.step("run", "Ejecuta la calculadora").dependOn(&run.step);
+
+    // Tests
+    const tests = b.addTest(.{
         .root_module = b.createModule(.{
-            .root_source_file = b.path("tests.zig"),
+            .root_source_file = b.path("tests/main.zig"),
             .target = target,
             .optimize = optimize,
         }),
     });
-    exe_tests.linkLibC();
-    exe_tests.addObject(tokens_obj);
-
-    const test_flags = &[_][]const u8{
-        "-std=c99",
-        "-Wno-everything",
-        "-D_USE_MATH_DEFINES",
-        "-DEINTR=4",
-        "-Dmain=__nomain__",
-    };
-
-    if (is_wasm) {
-        exe_tests.addIncludePath(b.path("wasm_compat"));
-        exe_tests.addCSourceFiles(.{
-            .files = &.{
-                "gramatica.tab.c",
-                "lex.yy.c",
-                "funciones.c",
-                "math_2.c",
-            },
-            .flags = test_flags,
-        });
-    } else {
-        exe_tests.addCSourceFiles(.{
-            .files = &.{
-                "gramatica.tab.c",
-                "lex.yy.c",
-                "funciones.c",
-                "math_2.c",
-            },
-            .flags = test_flags,
-        });
-    }
-
-    const run_exe_tests = b.addRunArtifact(exe_tests);
-    const test_step = b.step("test", "Run unit tests");
-    test_step.dependOn(&run_exe_tests.step);
+    addCalculator(b, tests, gen, symbols);
+    b.step("test", "Ejecuta los tests").dependOn(&b.addRunArtifact(tests).step);
 }

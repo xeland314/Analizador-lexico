@@ -66,67 +66,91 @@ Los números romanos se representand con las siguientes letras:
 | (d\|D) |   500  |
 | (m\|M) |  1 000 |
 
-Pero esto solo nos permite representar hasta la cantidad 3 999. La siguiente extensión nos permite trabajar con el límite de 3 999 999 999, aunque por consola solo se pueda ingresar hasta el 399 999 999:
-|  Letra |  Valor     |Impresión|
-|:------:|-----------:|:-------:|
-| (n\|N) |   5 000    |  ṽ  |
-| (o\|O) |   10 000   |  Ẋ  |
-| (p\|P) |   50 000   |  Ḻ  |
-| (q\|Q) |  100 000   |  ĉ  |
-| (r\|R) |  500 000   |  ↁ  |
-| (s\|S) |  1 000 000 |  ṁ  |
-| (t\|T) |  5 000 000 |  Ṽ  |
-| (u\|U) | 10 000 000 |  Ẍ  |
-| (w\|W) | 50 000 000 |  Ḹ  |
-| (y\|Y) |100 000 000 |  ḉ  |
-|        |500 000 000 |  ↇ  |
-|      |1 000 000 000 |  Ṁ  |
+Pero esto solo nos permite representar hasta la cantidad 3 999. Para **ingresar** cantidades mayores por consola (hasta 399 999 999) se usa la siguiente extensión de letras ASCII:
 
-Esto hace posible ingresar valores por consola, en lugar de usar las letras V, X, L, C, D, M con [guión alto](https://es.wikipedia.org/wiki/Numeraci%C3%B3n_romana).
+|  Letra |  Valor     | Se imprime como |
+|:------:|-----------:|:---------------:|
+| (n\|N) |   5 000    | V con 1 raya |
+| (o\|O) |   10 000   | X con 1 raya |
+| (p\|P) |   50 000   | L con 1 raya |
+| (q\|Q) |  100 000   | C con 1 raya |
+| (r\|R) |  500 000   | D con 1 raya |
+| (s\|S) |  1 000 000 | I con 2 rayas |
+| (t\|T) |  5 000 000 | V con 2 rayas |
+| (u\|U) | 10 000 000 | X con 2 rayas |
+| (w\|W) | 50 000 000 | L con 2 rayas |
+| (y\|Y) |100 000 000 | C con 2 rayas |
+
+Al **imprimir**, a partir de 4 000 se usa el [vínculo](https://es.wikipedia.org/wiki/Numeraci%C3%B3n_romana): cada raya `_` apilada sobre una letra la multiplica por 1 000 (una raya: miles; dos: millones; tres: miles de millones; …). Las rayas van en líneas propias encima de las letras, así que se ven en cualquier terminal. Por ejemplo, `rom(2001994000)`:
+
+```
+        __
+        ___
+        _________
+ROM:    IIICMXCIV
+```
+
+`II` lleva 3 rayas (2 × 10⁹), `I` lleva 2 (1 × 10⁶) y `CMXCIV` lleva 1 (994 × 10³). Por debajo de 4 000 se usa el romano clásico (`MMM`). El rango llega hasta ±4 × 10¹⁸ y el 0 se escribe `N` (*nulla*).
 
 **Nota:** solo es capaz de representar números romanos enteros. En caso de querer transformar un número con decimales, el programa solo representará la parte entera.
 
 ---
 
-## Integración Zig & C (Nueva Arquitectura)
-
-Anteriormente, el proyecto utilizaba archivos intermediarios (stubs) y un puente en C para conectar funciones de Go. Ahora, el proyecto utiliza **Zig** como orquestador principal, eliminando la necesidad de `bridge.c` y archivos `.a` externos.
-
-### ¿Por qué Zig?
-
-1. **Seguridad de Memoria:** La tabla de símbolos utiliza un `StringHashMap` de Zig, gestionando la memoria de los nombres de variables de forma segura con `allocator.dupe`.
-2. **Compatibilidad ABI-C:** Zig exporta funciones que Bison puede llamar directamente sin capas intermedias:
-```zig
-// En Zig (tokens.zig)
-export fn valorDelToken(nombre: [*c]const u8) f64 {
-    const key = std.mem.span(nombre);
-    return tabla.get(key) orelse 0.0;
-}
+## Estructura del proyecto
 
 ```
-3. **WASM**: Permite compilar a WASM fácilmente.
+├── build.zig                 # Genera parser/lexer con bison y flex y compila todo
+├── Makefile                  # Atajos: make, make run, make test, make wasm
+├── src/
+│   ├── main.c
+│   ├── language/
+│   │   ├── grammar.y         # Gramática LALR(1) sin conflictos
+│   │   └── lexer.l           # Analizador léxico
+│   ├── core/
+│   │   ├── context.h         # ParserContext y ArgList
+│   │   ├── functions.c/.h    # Definición y llamada de funciones de usuario
+│   │   └── symbols.zig/.h    # Tabla de símbolos (Zig, exportada a C)
+│   ├── math/
+│   │   ├── operators/        # apply_operator(): toda la aritmética binaria
+│   │   ├── builtins/         # sin, cos, sqrt, ... (tabla de alias)
+│   │   ├── base_conversion/  # Literales b"..", h"..", ... y conversiones
+│   │   └── romans/           # Romanos con vínculo Unicode
+│   └── ui/                   # Colores ANSI y ayuda
+├── tests/parser_test.zig
+├── examples/                 # entrada.txt y su salida
+└── docs/imgs/
+```
 
----
+### Gramática sin conflictos
+
+La gramática es LALR(1) puro (`%expect 0`, sin GLR). Para lograrlo se reutilizan reglas en lugar de escribir una por operador:
+
+- El lexer agrupa los operadores de un mismo nivel de precedencia en un solo token y pasa el operador concreto en `yylval`: `ADDOP` (`+ -`), `MULOP` (`* / %`), `RELOP` (`< <= > >=`), `EQOP` (`== !=`), `OROP` (`|| nor`), `ASSIGN` (`= += -= *= /=`), `INCDEC` (`++ --`). Cada nivel es **una** regla y toda la aritmética está en `apply_operator()`.
+- `ADDOP` sirve también como signo unario.
+- Las conversiones (`bin`, `hex`, `rom`, `convertir`, ...) son un único token `CONV` que lleva la base.
+- La definición `f(a, b) => cuerpo` la reconoce entera el lexer (token `FUNCDEF`), lo que elimina el conflicto entre definir y llamar a una función.
+- `{ ... }` es siempre un bloque (`;` o salto de línea separan sentencias).
+- Las ramas no elegidas de `if`/`?:` se analizan sin efectos, por lo que la recursión funciona: `fact(n) => n <= 1 ? 1 : n * fact(n-1)`.
+
+### Zig
+
+La tabla de símbolos (`src/core/symbols.zig`) usa un `StringHashMap` de Zig exportado con ABI de C, y `zig build` actúa como compilador de C, ejecuta bison/flex y permite compilar a WASM.
 
 ## Ejecución y Compilación
 
-Gracias a que Zig actúa como compilador de C, ya no es necesario configurar complejos archivos `make` manuales. El proceso se centraliza en el sistema de construcción de Zig:
+```bash
+make            # o: zig build          -> zig-out/bin/calculadora
+make run        # o: zig build run
+make test       # o: zig build test
+make wasm       # o: zig build -Doptimize=ReleaseSmall -Dtarget=wasm32-wasi
+make example    # ejecuta examples/entrada.txt y regenera examples/salida.txt
+```
 
-1. **Generar el Analizador Léxico:**
-`lex reconocedor.l`
-2. **Generar el Analizador Sintáctico:**
-`yacc -d proyecto.y`
-3. **Compilar con Zig:**
-- `zig build` o
-- `zig cc -o calculadora lex.yy.c y.tab.c tokens.zig -lm` o
-- make
-4. **Para compilar a WASM**:
-- `make wasm`
-
+Bison y flex se ejecutan automáticamente desde `build.zig`; sus archivos generados quedan en `.zig-cache/`. La ruta de Zig del Makefile se puede cambiar con `make ZIG=zig`.
 
 ### Requisitos
 
-* **Flex / Bison** (GnuWin32 en Windows o instalado en el sistema).
+* **Bison 3.x** y **Flex 2.6** en el `PATH`.
 * **Zig 0.15.2** o superior.
 
 ## Ejemplos de Uso
@@ -160,18 +184,31 @@ exit
 
 Se prepara algunas operaciones a realizar.
 
-Se ejecuta en la consola: ```./math_app < entrada.txt > salidad.txt```
+Se ejecuta en la consola: ```./zig-out/bin/calculadora < examples/entrada.txt > examples/salida.txt```
 
 Resultado:
 
 <p align="center">
-  <img src="imgs/Captura1.png" width="500" title="entrada.txt">
-  <img src="imgs/Captura2.png" width="500" title="salida.txt">
+  <img src="docs/imgs/Captura1.png" width="500" title="entrada.txt">
+  <img src="docs/imgs/Captura2.png" width="500" title="salida.txt">
 </p>
 
 ---
 
 ## Changelog
+
+### v3.0 — Gramática LALR sin conflictos y reorganización
+
+- Gramática LALR(1) con **0 conflictos** (antes GLR con 13 S/R + 2 R/R): operadores agrupados por nivel de precedencia, asignaciones compuestas y conversiones en una sola regla cada una.
+- Precedencia matemática estándar: `-2^2 = -4`, `-3! = -6`, `2^3! = 64`, y `%` al nivel de `*` y `/`.
+- Funciones de usuario funcionales (antes devolvían 0), con parámetros locales y recursión (límite de 128 niveles, para no desbordar la pila de C).
+- `if`/`?:` ya no ejecutan los efectos de la rama no elegida.
+- Grados: `sin(90º)`, `sin(90°)` o `sin(90 deg)`.
+- Romanos ≥ 4 000 impresos con vínculo: rayas `_` apiladas en líneas encima de las letras (una línea por cada ×1 000), en lugar de glifos sustitutos. Rango ampliado de 3 999 999 999 a 4 × 10¹⁸.
+- Un solo patrón léxico para los literales en bases 2–16 (los dígitos se validan contra la base).
+- Comentarios `# ... #` permitidos al final de cualquier línea; líneas vacías aceptadas.
+- `help` ya no imprime la ayuda dos veces; `exit` termina el análisis limpiamente (muestra el conteo de líneas).
+- Código reorganizado en `src/`, `tests/`, `examples/` y `docs/`; `build.zig` ejecuta bison y flex. Ya no hace falta el stub `setjmp.h` para WASM (solo lo usaba el esqueleto GLR); el `.wasm` pasa de ~142 KB a ~126 KB.
 
 ### v2.1 — Simplificación de Gramática y Soporte WASM
 

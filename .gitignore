@@ -1,19 +1,10 @@
-# Directorios de Zig
+# Directorios de Zig (bison y flex generan su salida dentro de .zig-cache)
 .zig-cache/
 zig-cache/
 zig-out/
 
-# Ejecutable principal
-math_app
-
-# Archivos generados por Lex
-lex.yy.c
-
-# Archivos generados por Yacc/Bison
-y.tab.c
-y.tab.h
-*.output
-
-# Si usas nombres personalizados para los archivos generados
+# Salidas de bison/flex si se ejecutan a mano
 *.tab.c
 *.tab.h
+*.output
+lex.yy.c
