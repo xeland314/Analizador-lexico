@@ -189,3 +189,169 @@ test "La línea no supera el máximo" {
     while (i < le.max_line + 50) : (i += 1) _ = ed.feed('9');
     try expectEqual(@as(usize, le.max_line - 1), ed.len);
 }
+
+// --- Autocompletado ---
+
+fn fakeCollect(_: ?*anyopaque, prefix: []const u8, out: *le.Candidates) void {
+    for ([_]le.Candidate{
+        .{ .name = "radio", .call = false },
+        .{ .name = "atan", .call = true },
+        .{ .name = "atan2", .call = true },
+        .{ .name = "atanh", .call = true },
+        .{ .name = "cos", .call = true },
+        .{ .name = "cosh", .call = true },
+    }) |c| out.add(prefix, c.name, c.call);
+}
+
+fn editorWithCompleter(h: *le.History) le.Editor {
+    var ed = le.Editor.init(h);
+    ed.completer = .{ .collect = fakeCollect };
+    return ed;
+}
+
+test "Tab: un solo candidato se completa entero" {
+    var h = le.History.init(std.testing.allocator);
+    defer h.deinit();
+    var ed = editorWithCompleter(&h);
+    try expectEqual(le.Action.refresh, typeKeys(&ed, "2*ra\t"));
+    try expectLine(&ed, "2*radio", 7); // variable: sin paréntesis
+    _ = typeKeys(&ed, "+COSH" ++ BS);
+    try expectEqual(le.Action.list_completions, ed.feed('\t')); // "COS": cos o cosh
+    try expectLine(&ed, "2*radio+COS", 11);
+    _ = typeKeys(&ed, "h\t"); // sin distinguir mayúsculas: "COSh" → "COSh("
+    try expectLine(&ed, "2*radio+COSh(", 13);
+    _ = typeKeys(&ed, "\x15" ++ "atanh\t");
+    try expectLine(&ed, "atanh(", 6); // función: añade "("
+}
+
+test "Tab: varios candidatos completan la parte común o se listan" {
+    var h = le.History.init(std.testing.allocator);
+    defer h.deinit();
+    var ed = editorWithCompleter(&h);
+    try expectEqual(le.Action.refresh, typeKeys(&ed, "at\t"));
+    try expectLine(&ed, "atan", 4);
+    try expectEqual(le.Action.list_completions, ed.feed('\t'));
+    try expectEqual(@as(usize, 3), ed.candidates.len);
+    try expectEqualStrings("atan", ed.candidates.items[0].name);
+    try expectEqualStrings("atanh", ed.candidates.items[2].name);
+}
+
+test "Tab: sin candidatos, sin palabra o sin completador no hace nada" {
+    var h = le.History.init(std.testing.allocator);
+    defer h.deinit();
+    var ed = editorWithCompleter(&h);
+    _ = typeKeys(&ed, "zz");
+    try expectEqual(le.Action.none, ed.feed('\t'));
+    _ = typeKeys(&ed, " ");
+    try expectEqual(le.Action.none, ed.feed('\t'));
+    _ = typeKeys(&ed, "12");
+    try expectEqual(le.Action.none, ed.feed('\t')); // no empieza por letra
+    try expectLine(&ed, "zz 12", 5);
+    var plain = le.Editor.init(&h);
+    _ = typeKeys(&plain, "at");
+    try expectEqual(le.Action.none, plain.feed('\t'));
+    // Completar en medio de la línea respeta un "(" ya escrito.
+    _ = typeKeys(&ed, "\x15" ++ "ata(1)" ++ LEFT ++ LEFT ++ LEFT ++ "nh\t");
+    try expectLine(&ed, "atanh(1)", 5);
+}
+
+test "Candidatos: sin repetidos y con tope" {
+    var c = le.Candidates{};
+    c.add("s", "sin", true);
+    c.add("s", "SIN", true);
+    c.add("s", "cos", true);
+    try expectEqual(@as(usize, 1), c.len);
+    var i: usize = 0;
+    var names: [le.max_candidates + 5][8]u8 = undefined;
+    while (i < names.len) : (i += 1) c.add("", try std.fmt.bufPrint(&names[i], "v{d}", .{i}), false);
+    try expectEqual(@as(usize, le.max_candidates), c.len);
+    try expect(c.overflow);
+}
+
+// --- Resaltado ---
+
+fn highlighted(buf: []u8, s: []const u8) ![]const u8 {
+    var w = std.Io.Writer.fixed(buf);
+    try le.highlight(&w, s);
+    return w.buffered();
+}
+
+fn stripAnsi(buf: []u8, s: []const u8) []const u8 {
+    var n: usize = 0;
+    var i: usize = 0;
+    while (i < s.len) : (i += 1) {
+        if (s[i] == 0x1b) {
+            while (i < s.len and s[i] != 'm') i += 1;
+            continue;
+        }
+        buf[n] = s[i];
+        n += 1;
+    }
+    return buf[0..n];
+}
+
+test "Resaltado: colorea cada clase de token sin alterar el texto" {
+    var buf: [1024]u8 = undefined;
+    var plain: [256]u8 = undefined;
+    const src = "if (x >= 1.5e3) sin(b\"101\") # nota # xor rom(pi)";
+    const out = try highlighted(&buf, src);
+    try expectEqualStrings(src, stripAnsi(&plain, out));
+    const C = le.color;
+    try expect(std.mem.indexOf(u8, out, C.keyword ++ "if" ++ C.reset) != null);
+    try expect(std.mem.indexOf(u8, out, C.op ++ ">=" ++ C.reset) != null);
+    try expect(std.mem.indexOf(u8, out, C.number ++ "1.5e3" ++ C.reset) != null);
+    try expect(std.mem.indexOf(u8, out, C.func ++ "sin" ++ C.reset) != null);
+    try expect(std.mem.indexOf(u8, out, C.literal ++ "b\"101\"" ++ C.reset) != null);
+    try expect(std.mem.indexOf(u8, out, C.comment ++ "# nota #" ++ C.reset) != null);
+    try expect(std.mem.indexOf(u8, out, C.keyword ++ "xor" ++ C.reset) != null);
+    try expect(std.mem.indexOf(u8, out, C.keyword ++ "rom" ++ C.reset) != null);
+    // Una variable normal no lleva color.
+    try expect(std.mem.indexOf(u8, out, "(x ") != null);
+}
+
+test "Resaltado: entradas incompletas o raras no fallan" {
+    var buf: [1024]u8 = undefined;
+    var plain: [256]u8 = undefined;
+    for ([_][]const u8{ "", "#sin cerrar", "x\"12", "1e", "1e+", ".5", "sen(90º)", "a_b2 (", "\"" }) |src| {
+        try expectEqualStrings(src, stripAnsi(&plain, try highlighted(&buf, src)));
+    }
+}
+
+// --- Historial en archivo ---
+
+test "Historial: se guarda y se recupera de un archivo" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    {
+        var h = le.History.init(std.testing.allocator);
+        defer h.deinit();
+        for ([_][]const u8{ "1+1", "x = 2", "x = 2", "  ", "rom(4500)" }) |l| {
+            if (h.push(l)) le.History.append(tmp.dir, "hist", l);
+        }
+    }
+    var h = le.History.init(std.testing.allocator);
+    defer h.deinit();
+    try expectEqual(@as(usize, 3), h.load(tmp.dir, "hist"));
+    try expectEqual(@as(usize, 3), h.len);
+    try expectEqualStrings("rom(4500)", h.entries[2]);
+    // Un archivo que no existe no es un error.
+    try expectEqual(@as(usize, 0), h.load(tmp.dir, "no-existe"));
+}
+
+test "Historial: save compacta el archivo a las últimas entradas" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var i: usize = 0;
+    while (i < le.max_history * 3) : (i += 1) {
+        var b: [16]u8 = undefined;
+        le.History.append(tmp.dir, "hist", try std.fmt.bufPrint(&b, "l{d}", .{i}));
+    }
+    var h = le.History.init(std.testing.allocator);
+    defer h.deinit();
+    try expectEqual(@as(usize, le.max_history * 3), h.load(tmp.dir, "hist"));
+    h.save(tmp.dir, "hist");
+    var h2 = le.History.init(std.testing.allocator);
+    defer h2.deinit();
+    try expectEqual(@as(usize, le.max_history), h2.load(tmp.dir, "hist"));
+    try expectEqualStrings(h.entries[0], h2.entries[0]);
+}

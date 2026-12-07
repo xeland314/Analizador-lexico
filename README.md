@@ -268,13 +268,27 @@ En una terminal (Linux, macOS, BSD) la calculadora incluye un editor de línea p
 |-------|--------|
 | `←` `→` (`Ctrl-B` `Ctrl-F`) | Mover el cursor |
 | `Ctrl/Alt + ←` `→` (`Alt-B` `Alt-F`) | Mover por palabras |
-| `↑` `↓` (`Ctrl-P` `Ctrl-N`) | Historial de la sesión |
+| `↑` `↓` (`Ctrl-P` `Ctrl-N`) | Historial (se conserva entre sesiones) |
 | `Inicio` `Fin` (`Ctrl-A` `Ctrl-E`) | Ir al inicio o al final |
 | `Retroceso` `Supr` | Borrar un carácter |
 | `Ctrl-U` / `Ctrl-K` / `Ctrl-W` | Borrar hasta el inicio / hasta el final / la palabra anterior |
+| `Tab` | Autocompletar variables, funciones y palabras reservadas |
 | `Ctrl-L` | Limpiar la pantalla |
 | `Ctrl-C` | Cancelar la línea actual |
 | `Ctrl-D` | Terminar (con la línea vacía) |
+
+Además:
+
+- **Autocompletado:** `Tab` completa el nombre que hay antes del cursor con las palabras reservadas, las funciones predefinidas (con todos sus alias: `sen`, `arcsen`...), las variables y las funciones definidas en la sesión. Si solo hay un candidato se completa entero, y a las funciones se les añade `(`; si hay varios se completa la parte común y, con otro `Tab`, se listan.
+- **Colores mientras se escribe:** números, operadores, palabras reservadas, llamadas a funciones, literales con base (`b"101"`, `r"XIV"`) y comentarios. Se desactiva con la variable de entorno `NO_COLOR` o con `TERM=dumb`.
+- **Historial persistente:** se guarda en `~/.calc_history` (o en la ruta de `CALC_HISTORY`; si está vacía, no se guarda). Se cargan las últimas 256 líneas y el archivo se compacta solo cuando crece demasiado.
+- **Errores con columna:** un error de sintaxis señala con `^` el punto exacto. En la terminal aparece bajo la línea recién escrita; leyendo de un archivo, o dentro del cuerpo de una función, se repite la línea:
+
+```text
+>> Error de sintaxis: syntax error, unexpected MULOP
+   2 + * 3
+       ^
+```
 
 Si la entrada viene de un archivo o tubería (`< entrada.txt`), o en WASM y Windows (cuya consola ya trae historial), se lee tal cual.
 
@@ -363,6 +377,10 @@ literalB = 1.0296
 ## Changelog
 
 ### Sin publicar
+
+- Consola: autocompletado con `Tab`, colores mientras se escribe, historial guardado entre sesiones (`~/.calc_history`) y errores de sintaxis que señalan la columna con `^`.
+
+### v3.2 — Romanos exactos, fuzzing y CI
 
 - Romanos exactos: la conversión usa enteros de 64 bits y el rango de `rom(n)` pasa de ±4 × 10¹⁸ a |n| < 2⁵³ (±9 007 199 254 740 991), el mayor entero que un `double` representa sin ambigüedad. Antes, por ejemplo, `rom(4e18 - 1)` mostraba letras erróneas.
 - Errores corregidos con fuzzing y sanitizers: `skip` quedaba activo tras un error de sintaxis dentro de un `if`/`?:` no tomado (las asignaciones siguientes se ignoraban), la recursión exponencial (`f(x) => f(x) + f(x)`) ya no se cuelga al alcanzar el límite, y `&&`, `||`, `xor`, `nor`, `!` y `bin(1e300)` ya no tienen comportamiento indefinido con NaN o valores enormes.

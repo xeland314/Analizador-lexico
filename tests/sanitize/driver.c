@@ -22,6 +22,9 @@ size_t line_editor_read(char *buf, size_t max)
     return fread(buf, 1, max, stdin);
 }
 
+int line_editor_is_interactive(void) { return 0; }
+int line_editor_prompt_width(void) { return 2; }
+
 static char *read_file(const char *path)
 {
     FILE *f = fopen(path, "rb");

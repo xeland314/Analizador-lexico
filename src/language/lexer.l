@@ -137,3 +137,34 @@ YY_BUFFER_STATE lexer_current_buffer(void)
 {
     return YY_CURRENT_BUFFER;
 }
+
+/*
+ * Para los mensajes de error: copia en `out` la línea que contiene el último
+ * token leído (el que provocó el error) y deja en *col su desplazamiento en
+ * bytes dentro de esa línea. Lee directamente del buffer de flex, así que
+ * también funciona dentro de los cuerpos de funciones (yy_scan_string).
+ */
+size_t lexer_error_line(char *out, size_t cap, size_t *col)
+{
+    size_t n = 0;
+    *col = 0;
+    if (cap == 0) return 0;
+    out[0] = '\0';
+    if (!YY_CURRENT_BUFFER || !yytext) return 0;
+
+    const char *base = YY_CURRENT_BUFFER->yy_ch_buf;
+    const char *start = yytext;
+    while (start > base && start[-1] != '\n') start--;
+    *col = (size_t)(yytext - start);
+
+    /* Lo que hay antes del token y el propio token (yytext acaba en NUL). */
+    for (const char *p = start; *p && *p != '\n' && n + 1 < cap; p++) out[n++] = *p;
+    /* Resto de la línea: flex guarda en yy_hold_char el carácter que tapó
+       con el NUL de yytext; lo que sigue está a partir de yy_c_buf_p + 1. */
+    if (yytext[0] != '\n' && yy_c_buf_p && yy_hold_char != '\n' && yy_hold_char != '\0') {
+        if (n + 1 < cap) out[n++] = yy_hold_char;
+        for (const char *p = yy_c_buf_p + 1; *p && *p != '\n' && n + 1 < cap; p++) out[n++] = *p;
+    }
+    out[n] = '\0';
+    return n;
+}

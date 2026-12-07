@@ -64,3 +64,8 @@ int evaluate_builtin(const char *name, const double *args, int count, double *ou
     }
     return 0;
 }
+
+const char *builtin_names_at(size_t i)
+{
+    return i < sizeof BUILTINS / sizeof *BUILTINS ? BUILTINS[i].names : NULL;
+}

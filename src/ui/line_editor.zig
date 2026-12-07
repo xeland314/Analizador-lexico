@@ -9,6 +9,10 @@
 //!   Retroceso, Supr, Ctrl-U (borrar hasta el inicio), Ctrl-K (hasta el final),
 //!   Ctrl-W (palabra anterior), Ctrl-L (limpiar pantalla)
 //!   Ctrl-C cancela la línea, Ctrl-D en una línea vacía termina la entrada.
+//!   Tab completa variables, funciones y palabras reservadas.
+//! Además colorea la línea mientras se escribe (salvo con NO_COLOR) y guarda
+//! el historial entre sesiones en $CALC_HISTORY o, por defecto, ~/.calc_history
+//! (CALC_HISTORY vacío lo desactiva).
 //! En cualquier otro caso (tuberías, archivos, WASM, Windows) se lee stdin tal cual.
 const std = @import("std");
 const builtin = @import("builtin");
@@ -37,9 +41,14 @@ pub const History = struct {
 
     /// Añade una línea, ignorando las vacías y las repetidas consecutivas.
     pub fn add(self: *History, line: []const u8) void {
-        if (std.mem.trim(u8, line, " \t").len == 0) return;
-        if (self.len > 0 and std.mem.eql(u8, self.entries[self.len - 1], line)) return;
-        const copy = self.allocator.dupe(u8, line) catch return;
+        _ = self.push(line);
+    }
+
+    /// Como `add`, pero dice si la línea se añadió de verdad.
+    pub fn push(self: *History, line: []const u8) bool {
+        if (std.mem.trim(u8, line, " \t").len == 0) return false;
+        if (self.len > 0 and std.mem.eql(u8, self.entries[self.len - 1], line)) return false;
+        const copy = self.allocator.dupe(u8, line) catch return false;
         if (self.len == max_history) {
             self.allocator.free(self.entries[0]);
             std.mem.copyForwards([]u8, self.entries[0 .. max_history - 1], self.entries[1..]);
@@ -47,14 +56,208 @@ pub const History = struct {
         }
         self.entries[self.len] = copy;
         self.len += 1;
+        return true;
+    }
+
+    /// Carga las líneas de un archivo de historial. Devuelve cuántas líneas
+    /// tenía (0 si no existe o no se puede leer).
+    pub fn load(self: *History, dir: std.fs.Dir, path: []const u8) usize {
+        const data = dir.readFileAlloc(self.allocator, path, 4 << 20) catch return 0;
+        defer self.allocator.free(data);
+        var lines: usize = 0;
+        var it = std.mem.splitScalar(u8, data, '\n');
+        while (it.next()) |l| {
+            if (l.len == 0) continue;
+            lines += 1;
+            self.add(std.mem.trimRight(u8, l, "\r"));
+        }
+        return lines;
+    }
+
+    /// Reescribe el archivo solo con las entradas actuales (lo compacta).
+    pub fn save(self: *const History, dir: std.fs.Dir, path: []const u8) void {
+        const file = dir.createFile(path, .{ .mode = 0o600 }) catch return;
+        defer file.close();
+        for (self.entries[0..self.len]) |e| {
+            file.writeAll(e) catch return;
+            file.writeAll("\n") catch return;
+        }
+    }
+
+    /// Añade una línea al final del archivo de historial.
+    pub fn append(dir: std.fs.Dir, path: []const u8, line: []const u8) void {
+        const file = dir.createFile(path, .{ .truncate = false, .mode = 0o600 }) catch return;
+        defer file.close();
+        file.seekFromEnd(0) catch return;
+        file.writeAll(line) catch return;
+        file.writeAll("\n") catch {};
     }
 };
+
+// ---------------------------------------------------------------------------
+// Autocompletado
+// ---------------------------------------------------------------------------
+
+pub const max_candidates = 64;
+
+pub const Candidate = struct {
+    name: []const u8,
+    /// Se llama con paréntesis: al completarlo se añade "(".
+    call: bool,
+};
+
+pub const Candidates = struct {
+    items: [max_candidates]Candidate = undefined,
+    len: usize = 0,
+    /// Había más candidatos de los que caben.
+    overflow: bool = false,
+
+    /// Añade `name` si empieza por `prefix` (sin distinguir mayúsculas) y no estaba ya.
+    pub fn add(self: *Candidates, prefix: []const u8, name: []const u8, call: bool) void {
+        if (!std.ascii.startsWithIgnoreCase(name, prefix)) return;
+        for (self.items[0..self.len]) |c| {
+            if (std.ascii.eqlIgnoreCase(c.name, name)) return;
+        }
+        if (self.len == max_candidates) {
+            self.overflow = true;
+            return;
+        }
+        self.items[self.len] = .{ .name = name, .call = call };
+        self.len += 1;
+    }
+
+    pub fn slice(self: *Candidates) []Candidate {
+        return self.items[0..self.len];
+    }
+};
+
+/// Fuente de candidatos: llena `out` con los nombres que empiezan por `prefix`.
+pub const Completer = struct {
+    ctx: ?*anyopaque = null,
+    collect: *const fn (ctx: ?*anyopaque, prefix: []const u8, out: *Candidates) void,
+};
+
+fn candidateLess(_: void, a: Candidate, b: Candidate) bool {
+    return std.ascii.lessThanIgnoreCase(a.name, b.name);
+}
+
+/// Palabras reservadas del lenguaje (ver lexer.l). `call` = van seguidas de "(".
+pub const keywords = [_]Candidate{
+    .{ .name = "exit", .call = false },             .{ .name = "close", .call = false },
+    .{ .name = "end", .call = false },              .{ .name = "help", .call = false },
+    .{ .name = "info", .call = false },             .{ .name = "print", .call = true },
+    .{ .name = "printline", .call = true },         .{ .name = "if", .call = true },
+    .{ .name = "else", .call = false },             .{ .name = "pi", .call = false },
+    .{ .name = "euler", .call = false },            .{ .name = "deg", .call = false },
+    .{ .name = "xor", .call = false },              .{ .name = "nor", .call = false },
+    .{ .name = "tabla_de_valores", .call = false }, .{ .name = "registro_de_valores", .call = false },
+    .{ .name = "convertir", .call = true },         .{ .name = "convert", .call = true },
+    .{ .name = "cambio_de_base", .call = true },    .{ .name = "bin", .call = true },
+    .{ .name = "trn", .call = true },               .{ .name = "ctn", .call = true },
+    .{ .name = "ptl", .call = true },               .{ .name = "quin", .call = true },
+    .{ .name = "snr", .call = true },               .{ .name = "hpt", .call = true },
+    .{ .name = "hep", .call = true },               .{ .name = "oct", .call = true },
+    .{ .name = "nnr", .call = true },               .{ .name = "dec", .call = true },
+    .{ .name = "hxl", .call = true },               .{ .name = "hex", .call = true },
+    .{ .name = "rom", .call = true },
+};
+
+fn isKeyword(word: []const u8) bool {
+    for (keywords) |k| {
+        if (std.ascii.eqlIgnoreCase(k.name, word)) return true;
+    }
+    return false;
+}
+
+// ---------------------------------------------------------------------------
+// Resaltado de sintaxis
+// ---------------------------------------------------------------------------
+
+pub const color = struct {
+    pub const number = "\x1b[33m";
+    pub const keyword = "\x1b[35m";
+    pub const func = "\x1b[34m";
+    pub const literal = "\x1b[32m";
+    pub const op = "\x1b[36m";
+    pub const comment = "\x1b[90m";
+    pub const reset = "\x1b[0m";
+};
+
+fn isIdent(c: u8) bool {
+    return std.ascii.isAlphanumeric(c) or c == '_';
+}
+
+fn isOperator(c: u8) bool {
+    return std.mem.indexOfScalar(u8, "+-*/%^=<>!&|?:", c) != null;
+}
+
+/// Prefijos de los literales en otra base (b"101", x"ff", r"XIV"...).
+fn isLiteralPrefix(c: u8) bool {
+    return std.mem.indexOfScalar(u8, "bBtTcCqQpPxXsSoOnNhHrR", c) != null;
+}
+
+fn paint(w: *std.Io.Writer, style: []const u8, text: []const u8) !void {
+    try w.writeAll(style);
+    try w.writeAll(text);
+    try w.writeAll(color.reset);
+}
+
+/// Escribe `s` coloreado: números, operadores, palabras reservadas,
+/// llamadas a funciones, literales con base y comentarios. Solo añade
+/// secuencias ANSI: el texto visible es idéntico a `s`.
+pub fn highlight(w: *std.Io.Writer, s: []const u8) !void {
+    var i: usize = 0;
+    while (i < s.len) {
+        const c = s[i];
+        var j = i + 1;
+        if (c == '#') {
+            while (j < s.len and s[j] != '#') j += 1;
+            if (j < s.len) j += 1;
+            try paint(w, color.comment, s[i..j]);
+        } else if (std.ascii.isDigit(c) or (c == '.' and j < s.len and std.ascii.isDigit(s[j]))) {
+            while (j < s.len and (std.ascii.isDigit(s[j]) or s[j] == '.')) j += 1;
+            if (j < s.len and (s[j] == 'e' or s[j] == 'E')) {
+                var k = j + 1;
+                if (k < s.len and (s[k] == '+' or s[k] == '-')) k += 1;
+                if (k < s.len and std.ascii.isDigit(s[k])) {
+                    j = k;
+                    while (j < s.len and std.ascii.isDigit(s[j])) j += 1;
+                }
+            }
+            try paint(w, color.number, s[i..j]);
+        } else if (std.ascii.isAlphabetic(c)) {
+            while (j < s.len and isIdent(s[j])) j += 1;
+            const word = s[i..j];
+            if (word.len == 1 and isLiteralPrefix(c) and j < s.len and s[j] == '"') {
+                j += 1;
+                while (j < s.len and s[j] != '"') j += 1;
+                if (j < s.len) j += 1;
+                try paint(w, color.literal, s[i..j]);
+            } else if (isKeyword(word)) {
+                try paint(w, color.keyword, word);
+            } else {
+                var k = j;
+                while (k < s.len and (s[k] == ' ' or s[k] == '\t')) k += 1;
+                if (k < s.len and s[k] == '(')
+                    try paint(w, color.func, word)
+                else
+                    try w.writeAll(word);
+            }
+        } else if (isOperator(c)) {
+            while (j < s.len and isOperator(s[j])) j += 1;
+            try paint(w, color.op, s[i..j]);
+        } else {
+            try w.writeByte(c);
+        }
+        i = j;
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Editor: máquina de estados alimentada byte a byte (independiente de la terminal)
 // ---------------------------------------------------------------------------
 
-pub const Action = enum { none, refresh, submit, eof, cancel, clear_screen };
+pub const Action = enum { none, refresh, submit, eof, cancel, clear_screen, list_completions };
 
 pub const Editor = struct {
     buf: [max_line]u8 = undefined,
@@ -68,6 +271,9 @@ pub const Editor = struct {
     state: enum { normal, esc, csi, ss3 } = .normal,
     params: [8]u8 = undefined,
     params_len: usize = 0,
+    completer: ?Completer = null,
+    /// Candidatos del último Tab ambiguo (para `.list_completions`).
+    candidates: Candidates = .{},
 
     pub fn init(history: *History) Editor {
         return .{ .history = history, .hist_pos = history.len };
@@ -90,6 +296,7 @@ pub const Editor = struct {
     fn feedNormal(self: *Editor, c: u8) Action {
         return switch (c) {
             '\r', '\n' => .submit,
+            '\t' => self.complete(),
             0x1b => blk: {
                 self.state = .esc;
                 break :blk .none;
@@ -183,6 +390,49 @@ pub const Editor = struct {
         self.len += 1;
         self.cursor += 1;
         return .refresh;
+    }
+
+    fn insertSlice(self: *Editor, text: []const u8) bool {
+        var changed = false;
+        for (text) |c| {
+            if (self.insert(c) == .none) break;
+            changed = true;
+        }
+        return changed;
+    }
+
+    /// Tab: completa la palabra que hay antes del cursor. Con un solo
+    /// candidato lo completa entero (y añade "(" si es una función); con
+    /// varios, completa la parte común o pide que se listen.
+    fn complete(self: *Editor) Action {
+        const completer = self.completer orelse return .none;
+        var start = self.cursor;
+        while (start > 0 and isIdent(self.buf[start - 1])) start -= 1;
+        if (start == self.cursor or !std.ascii.isAlphabetic(self.buf[start])) return .none;
+        const typed = self.cursor - start;
+
+        self.candidates = .{};
+        completer.collect(completer.ctx, self.buf[start..self.cursor], &self.candidates);
+        const cands = self.candidates.slice();
+        if (cands.len == 0) return .none;
+        std.mem.sort(Candidate, cands, {}, candidateLess);
+
+        if (cands.len == 1) {
+            var changed = self.insertSlice(cands[0].name[typed..]);
+            const next_is_paren = self.cursor < self.len and self.buf[self.cursor] == '(';
+            if (cands[0].call and !next_is_paren) changed = self.insertSlice("(") or changed;
+            return if (changed) .refresh else .none;
+        }
+
+        var common = cands[0].name.len;
+        for (cands[1..]) |c| {
+            var i: usize = 0;
+            while (i < common and i < c.name.len and
+                std.ascii.toLower(c.name[i]) == std.ascii.toLower(cands[0].name[i])) i += 1;
+            common = i;
+        }
+        if (common > typed and self.insertSlice(cands[0].name[typed..common])) return .refresh;
+        return .list_completions;
     }
 
     fn backspace(self: *Editor) Action {
@@ -309,14 +559,84 @@ fn writeOut(bytes: []const u8) void {
     std.fs.File.stdout().writeAll(bytes) catch {};
 }
 
+var use_color: ?bool = null;
+
+fn colorEnabled() bool {
+    if (use_color == null) {
+        const no_color = std.posix.getenv("NO_COLOR");
+        const term = std.posix.getenv("TERM") orelse "";
+        use_color = (no_color == null or no_color.?.len == 0) and !std.mem.eql(u8, term, "dumb");
+    }
+    return use_color.?;
+}
+
 fn refresh(ed: *const Editor) void {
-    var out: [max_line * 2 + 64]u8 = undefined;
-    const back = displayWidth(ed.line()[ed.cursor..]);
-    const text = if (back > 0)
-        std.fmt.bufPrint(&out, "\r{s}{s}\x1b[K\x1b[{d}D", .{ prompt, ed.line(), back })
+    // Cada byte puede llevar como mucho un color y un reset alrededor.
+    var out: [max_line * 12 + 64]u8 = undefined;
+    var w = std.Io.Writer.fixed(&out);
+    w.writeAll("\r" ++ prompt) catch return;
+    if (colorEnabled())
+        highlight(&w, ed.line()) catch return
     else
-        std.fmt.bufPrint(&out, "\r{s}{s}\x1b[K", .{ prompt, ed.line() });
-    writeOut(text catch return);
+        w.writeAll(ed.line()) catch return;
+    w.writeAll("\x1b[K") catch return;
+    const back = displayWidth(ed.line()[ed.cursor..]);
+    if (back > 0) w.print("\x1b[{d}D", .{back}) catch return;
+    writeOut(w.buffered());
+}
+
+fn terminalWidth() usize {
+    var ws: std.posix.winsize = undefined;
+    const rc = std.posix.system.ioctl(stdout_fd, std.posix.T.IOCGWINSZ, @intFromPtr(&ws));
+    if (std.posix.errno(rc) != .SUCCESS or ws.col == 0) return 80;
+    return ws.col;
+}
+
+/// Muestra en columnas los candidatos de un Tab ambiguo.
+fn listCompletions(ed: *Editor) void {
+    const cands = ed.candidates.slice();
+    var widest: usize = 0;
+    for (cands) |c| widest = @max(widest, c.name.len);
+    const col_w = widest + 2;
+    const per_row = @max(1, terminalWidth() / col_w);
+    writeOut("\n");
+    for (cands, 0..) |c, i| {
+        writeOut(c.name);
+        const last_in_row = (i + 1) % per_row == 0 or i + 1 == cands.len;
+        if (last_in_row) {
+            writeOut("\n");
+        } else {
+            var pad: usize = col_w - c.name.len;
+            while (pad > 0) : (pad -= 1) writeOut(" ");
+        }
+    }
+    if (ed.candidates.overflow) writeOut("...\n");
+}
+
+// --- fuentes de candidatos: palabras reservadas, builtins (C) y símbolos (Zig) ---
+
+extern fn builtin_names_at(i: usize) ?[*:0]const u8;
+extern fn symbol_for_each_name(
+    callback: *const fn (name: [*]const u8, len: usize, kind: c_int, ctx: ?*anyopaque) callconv(.c) void,
+    ctx: ?*anyopaque,
+) void;
+
+const Collecting = struct { prefix: []const u8, out: *Candidates };
+
+fn collectSymbol(name: [*]const u8, len: usize, kind: c_int, ctx: ?*anyopaque) callconv(.c) void {
+    const c: *Collecting = @ptrCast(@alignCast(ctx.?));
+    c.out.add(c.prefix, name[0..len], kind == 1);
+}
+
+fn collectAll(_: ?*anyopaque, prefix: []const u8, out: *Candidates) void {
+    for (keywords) |k| out.add(prefix, k.name, k.call);
+    var i: usize = 0;
+    while (builtin_names_at(i)) |names| : (i += 1) {
+        var it = std.mem.splitScalar(u8, std.mem.span(names), '|');
+        while (it.next()) |alias| out.add(prefix, alias, true);
+    }
+    var ctx = Collecting{ .prefix = prefix, .out = out };
+    symbol_for_each_name(collectSymbol, &ctx);
 }
 
 /// Lee y edita una línea en modo raw. Devuelve null en EOF.
@@ -352,11 +672,17 @@ fn readInteractive(ed: *Editor) ?[]const u8 {
             },
             .cancel => {
                 writeOut("^C\n");
+                const completer = ed.completer;
                 ed.* = Editor.init(ed.history);
+                ed.completer = completer;
                 refresh(ed);
             },
             .clear_screen => {
                 writeOut("\x1b[H\x1b[2J");
+                refresh(ed);
+            },
+            .list_completions => {
+                listCompletions(ed);
                 refresh(ed);
             },
         }
@@ -364,6 +690,24 @@ fn readInteractive(ed: *Editor) ?[]const u8 {
 }
 
 var global_history: ?History = null;
+var history_path_buf: [std.fs.max_path_bytes]u8 = undefined;
+var history_path: ?[]const u8 = null;
+
+/// $CALC_HISTORY, o $HOME/.calc_history. null = no guardar.
+fn historyPath() ?[]const u8 {
+    if (std.posix.getenv("CALC_HISTORY")) |p| return if (p.len > 0) p else null;
+    const home = std.posix.getenv("HOME") orelse return null;
+    return std.fmt.bufPrint(&history_path_buf, "{s}/.calc_history", .{home}) catch null;
+}
+
+fn initHistory() void {
+    global_history = History.init(std.heap.c_allocator);
+    history_path = historyPath();
+    const path = history_path orelse return;
+    // Si el archivo ha crecido mucho, se reescribe con las últimas entradas.
+    if (global_history.?.load(std.fs.cwd(), path) > 2 * max_history)
+        global_history.?.save(std.fs.cwd(), path);
+}
 var pending: [max_line]u8 = undefined; // resto de la última línea no entregado aún a flex
 var pending_start: usize = 0;
 var pending_end: usize = 0;
@@ -387,10 +731,13 @@ export fn line_editor_read(buf: [*c]u8, max: usize) callconv(.c) usize {
     }
 
     if (pending_start == pending_end) {
-        if (global_history == null) global_history = History.init(std.heap.c_allocator);
+        if (global_history == null) initHistory();
         var ed = Editor.init(&global_history.?);
+        ed.completer = .{ .collect = collectAll };
         const text = readInteractive(&ed) orelse return 0;
-        global_history.?.add(text);
+        if (global_history.?.push(text)) {
+            if (history_path) |path| History.append(std.fs.cwd(), path, text);
+        }
         @memcpy(pending[0..text.len], text);
         pending[text.len] = '\n';
         pending_start = 0;
@@ -401,4 +748,15 @@ export fn line_editor_read(buf: [*c]u8, max: usize) callconv(.c) usize {
     @memcpy(buf[0..n], pending[pending_start .. pending_start + n]);
     pending_start += n;
     return n;
+}
+
+/// Para yyerror: en modo interactivo la línea ya está en pantalla, así que
+/// basta con señalar la columna bajo el prompt.
+export fn line_editor_is_interactive() callconv(.c) c_int {
+    return @intFromBool(isInteractive());
+}
+
+/// Ancho del prompt en columnas (para alinear el ^ de los errores).
+export fn line_editor_prompt_width() callconv(.c) c_int {
+    return @intCast(displayWidth("› "));
 }

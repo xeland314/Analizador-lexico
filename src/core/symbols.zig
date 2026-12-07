@@ -60,3 +60,15 @@ export fn function_get(name: [*c]const u8) callconv(.c) [*c]const u8 {
     const def = functions.get(std.mem.span(name)) orelse return null;
     return def.ptr;
 }
+
+/// Recorre los nombres de variables (kind 0) y funciones de usuario (kind 1).
+/// Lo usa el autocompletado del editor de línea.
+export fn symbol_for_each_name(
+    callback: *const fn (name: [*]const u8, len: usize, kind: c_int, ctx: ?*anyopaque) callconv(.c) void,
+    ctx: ?*anyopaque,
+) callconv(.c) void {
+    var vars = variables.keyIterator();
+    while (vars.next()) |k| callback(k.ptr, k.len, 0, ctx);
+    var funcs = functions.keyIterator();
+    while (funcs.next()) |k| callback(k.ptr, k.len, 1, ctx);
+}

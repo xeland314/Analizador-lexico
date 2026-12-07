@@ -52,6 +52,27 @@ test "Recuperación de errores" {
     try expectEqual(@as(c_int, 5), ctx.nlines);
 }
 
+extern fn parser_last_error(col: *usize) [*:0]const u8;
+
+fn expectErrorAt(source: []const u8, line: []const u8, col: usize) !void {
+    _ = try h.run(source);
+    var got_col: usize = undefined;
+    const got = std.mem.span(parser_last_error(&got_col));
+    try std.testing.expectEqualStrings(line, got);
+    try expectEqual(col, got_col);
+}
+
+test "Los errores de sintaxis señalan la línea y la columna" {
+    try expectErrorAt("2 + * 3\n", "2 + * 3", 4);
+    try expectErrorAt("1\nx = sin(\n", "x = sin(", 8); // error en el salto de línea
+    try expectErrorAt("2 3\n", "2 3", 2);
+    try expectErrorAt("\tq ++ 1\n", "\tq ++ 1", 6);
+    try expectErrorAt("sen(90º) )\n", "sen(90º) )", 10); // columna en bytes; º ocupa 2
+    try expectErrorAt("@\n", "@", 0); // error léxico: token ERROR
+    // Dentro del cuerpo de una función, la línea es el cuerpo.
+    try expectErrorAt("g(x) => x +* 2\ng(1)\n", "x +* 2", 3);
+}
+
 test "Juxtaposición no permitida (era fuente de conflictos)" {
     // Antes `{ a -1 }` era ambiguo; ahora es una resta.
     _ = try evaluate("q = 4");
