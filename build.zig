@@ -3,6 +3,8 @@ const std = @import("std");
 /// Fuentes C escritas a mano (rutas relativas a src/).
 const c_sources = [_][]const u8{
     "core/functions.c",
+    "core/control.c",
+    "math/calculus/calculus.c",
     "math/operators/operators.c",
     "math/builtins/math_builtins.c",
     "math/base_conversion/base_conv.c",

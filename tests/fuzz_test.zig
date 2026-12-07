@@ -25,6 +25,13 @@ const corpus = [_][]const u8{
     "((((((((((1))))))))))",
     "x y z ) ( } { ] [",
     "12abc _ . @ \"",
+    "for (i = 0; i < 3; i++) { for (j in [1, 2]) { s += i * j } }",
+    "for (x in []) { 1 }\nfor (;;) { }\nfor (i = 0; i <",
+    "for (x in [1, , 2]) { print(x) }\nfor (i) { }\nfor (i = 0; i < 2; i++) i",
+    "if (0) {1} else if (1) { for (k in [1]) { k } } else {3}",
+    "sq(x) => x^2\nderiv(sq, 1) + integral(sin, 0, pi) + sum(sq, 1, 1e9)",
+    "plot(sin, -1/0, 0/0)\nplot(log, -1, 0)\nplot(nada, 1, 2)",
+    "cargar(\"no_existe.txt\")\ncargar(\"\")",
     "exit",
 };
 

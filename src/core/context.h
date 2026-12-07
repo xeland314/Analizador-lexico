@@ -14,6 +14,7 @@ typedef struct {
     int is_sub_eval;    /* 1 si evaluamos el cuerpo de una función de usuario */
     int nlines;         /* Líneas analizadas */
     int skip;           /* > 0 dentro de una rama no elegida de if / ?: */
+    int errors;         /* Líneas descartadas por errores de sintaxis */
 } ParserContext;
 
 /** Argumentos ya evaluados de una llamada f(a, b, ...). */

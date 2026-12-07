@@ -7,6 +7,7 @@ pub const ParserContext = extern struct {
     is_sub_eval: c_int,
     nlines: c_int,
     skip: c_int,
+    errors: c_int,
 };
 
 extern fn yy_scan_string(str: [*c]const u8) ?*anyopaque;
@@ -40,7 +41,7 @@ pub fn run(source: []const u8) !ParserContext {
     const buffer = yy_scan_string(text.ptr) orelse return error.FlexError;
     defer yy_delete_buffer(buffer);
 
-    var ctx = ParserContext{ .last_result = 0, .is_sub_eval = 1, .nlines = 0, .skip = 0 };
+    var ctx = ParserContext{ .last_result = 0, .is_sub_eval = 1, .nlines = 0, .skip = 0, .errors = 0 };
     if (yyparse(&ctx) != 0) return error.ParseError;
     return ctx;
 }
