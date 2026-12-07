@@ -157,7 +157,28 @@ hip(a, b) -> sqrt(cuad(a) + cuad(b))
 fact(n) => n <= 1 ? 1 : n * fact(n - 1)
 ```
 
-Los parámetros son locales (no modifican variables globales con el mismo nombre) y se admite recursión hasta 128 niveles. Si el nombre es una variable y no una función, `k(3)` es la multiplicación `k * 3`.
+Los parámetros son locales (no modifican variables globales con el mismo nombre) y se admite recursión hasta 128 niveles. Si el nombre es una variable y no una función, `k(3)` es la multiplicación `k * 3`. El cuerpo ocupa el resto de la línea; las demás variables que use o asigne (incluidas las de un `for`) son globales.
+
+#### Funciones de orden superior
+
+Reciben el **nombre** de una función de una variable (de usuario o predefinida) como primer argumento:
+
+| Función | Resultado |
+|---------|-----------|
+| `deriv(f, x)` | Derivada f'(x) por diferencias centradas de 5 puntos (error ~1e-10) |
+| `integral(f, a, b)` | Integral de `a` a `b` por Simpson adaptativo (tolerancia 1e-10; `a > b` cambia el signo) |
+| `sum(f, a, b)` | Suma de f(i) para los enteros i de `a` a `b` (0 si `a > b`; como mucho 10⁶ términos) |
+| `plot(f, a, b)` | Comando: dibuja f en [a, b] con ASCII (60 × 20, ejes, rango vertical automático, mínimo y máximo); los puntos NaN/inf se omiten |
+
+```
+cuad(x) => x^2
+deriv(cuad, 3)          # 6
+integral(sin, 0, pi)    # 2
+sum(cuad, 1, 10)        # 385
+plot(sin, -pi, pi)
+```
+
+Si `f` no es una función de una variable, o faltan argumentos, el resultado es `nan` con un mensaje. Solo se admite la forma con nombre de función: para sumar una expresión cualquiera, defínela antes como función o usa un `for`. Los extremos de `integral` deben tener valor finito (`integral(log, 0, 1)` da `nan`).
 
 ### Bloques y condicionales
 
@@ -168,7 +189,37 @@ Un bloque `{ ... }` separa sentencias con `;` o saltos de línea y vale lo que s
 if (x > 10) { x * 2 } else { 0 }
 ```
 
-Un `if` sin `else` vale 0 si la condición es falsa. La rama no elegida de un `if` o de `?:` no ejecuta asignaciones, `++`/`--` ni llamadas a funciones.
+Las condiciones se encadenan con `else if`, como en C:
+
+```
+if (x < 0) { -1 } else if (x == 0) { 0 } else { 1 }
+```
+
+Un `if` sin `else` vale 0 si la condición es falsa. La rama no elegida de un `if` o de `?:` no ejecuta asignaciones, `++`/`--`, llamadas a funciones, bucles ni comandos.
+
+Dentro de un bloque también se pueden usar comandos (`print(x)`, `printline()`, `bin(n)`, `plot(...)`, `cargar(...)`, `for`...). `print` muestra su valor siempre, también dentro de funciones y bucles.
+
+### Bucles
+
+Hay un único bucle, `for`, con dos formas:
+
+```
+# Índice, al estilo C: inicialización; condición; paso
+s = 0
+for (i = 1; i <= 10; i++) { s += i }      # s = 55
+for (i = 10; i > 0; i -= 3) { print(i) }
+
+# Elementos de una lista de expresiones
+for (x in [1, 4, 9, sqrt(2)]) { print(x^2) }
+```
+
+- El cuerpo va siempre entre llaves y puede ocupar varias líneas (en modo interactivo se sigue leyendo hasta la `}` que lo cierra).
+- Cualquier parte de la cabecera clásica puede ir vacía; sin condición, el bucle solo termina por el límite de iteraciones.
+- La lista de `in` se evalúa entera antes de la primera vuelta; `[]` da cero vueltas.
+- La variable del bucle es una variable normal: después del `for` conserva su último valor (`i` vale 11 tras el primer ejemplo).
+- Un `for` es una sentencia: no muestra nada por sí mismo (usa `print`) y, dentro de un bloque, vale lo que valió su cuerpo en la última vuelta (0 si no dio ninguna).
+- Se pueden anidar y usar dentro de funciones (`suma(n) => { t = 0; for (k = 1; k <= n; k++) { t += k }; t }`).
+- Límite de seguridad: 1 000 000 vueltas en total por cada `for` de primer nivel, contando las de los `for` anidados. Al superarlo, o ante un error de sintaxis en el cuerpo, el bucle (y los que lo contienen) se detiene con un mensaje.
 
 ### Comandos
 
@@ -177,12 +228,16 @@ Un `if` sin `else` vale 0 si la condición es falsa. La rama no elegida de un `i
 | `convertir(n)` / `convert(n)` / `cambio_de_base(n)` | Muestra `n` en todas las bases |
 | `bin(n)`, `trn(n)`, `ctn(n)`, `qui(n)`/`ptl(n)`, `snr(n)`, `hep(n)`/`hpt(n)`, `oct(n)`, `nnr(n)`, `dec(n)`, `hex(n)`/`hxd(n)`, `rom(n)` | Muestra `n` en una base |
 | `print(expr)` | Imprime el valor de una expresión |
+| `cargar("archivo")` | Ejecuta un archivo línea a línea, como si se tecleara (ver abajo) |
+| `plot(f, a, b)` | Gráfica ASCII de `f` en [a, b] |
 | `printline()` | Línea divisoria |
 | `tabla_de_valores` | Lista las variables |
 | `help` / `info` | Ayuda |
 | `exit` / `close` / `end` | Termina (también `Ctrl-D`) |
 
 Los comentarios van entre almohadillas: `# esto es un comentario #`, en cualquier parte de una línea. Si una línea tiene un error, se informa y se continúa con la siguiente.
+
+`cargar("funciones.txt")` ejecuta el archivo (ruta relativa al directorio actual) como si se escribiera en la sesión: las definiciones y variables quedan disponibles y los resultados de sus líneas se muestran igual que al teclearlos. Un archivo inexistente (o que no es un archivo normal) da un mensaje de error; un `cargar` del mismo archivo dentro de sí mismo (directa o indirectamente) se rechaza, y como mucho se anidan 16 archivos. Un `exit` dentro del archivo termina solo la carga.
 
 ## Estructura del proyecto
 
@@ -196,11 +251,13 @@ Los comentarios van entre almohadillas: `# esto es un comentario #`, en cualquie
 │   │   └── lexer.l           # Analizador léxico
 │   ├── core/
 │   │   ├── context.h         # ParserContext y ArgList
-│   │   ├── functions.c/.h    # Definición y llamada de funciones de usuario
+│   │   ├── functions.c/.h    # Funciones de usuario y yyparse anidado (source_eval)
+│   │   ├── control.c/.h      # for y cargar(): vuelven a analizar texto capturado
 │   │   └── symbols.zig/.h    # Tabla de símbolos (Zig, exportada a C)
 │   ├── math/
 │   │   ├── operators/        # apply_operator(): toda la aritmética binaria
 │   │   ├── builtins/         # sin, cos, sqrt, ... (tabla de alias)
+│   │   ├── calculus/         # deriv, integral, sum y plot
 │   │   ├── base_conversion/  # Literales b"..", h"..", ... y conversiones
 │   │   └── romans/           # Romanos con rayas apiladas (vínculo)
 │   └── ui/
@@ -230,6 +287,8 @@ La gramática es LALR(1) puro (`%expect 0`, sin GLR). Para lograrlo se reutiliza
 - `{ ... }` es siempre un bloque (`;` o salto de línea separan sentencias).
 - Las ramas no elegidas de `if`/`?:` se analizan sin efectos (`ctx->skip`), por lo que la recursión termina.
 - El parser es reentrante (`%define api.pure full`): llamar a una función de usuario evalúa su cuerpo con una nueva llamada a `yyparse`.
+- Como se evalúa al reducir, un bucle no puede volver atrás en la entrada: el lexer captura el `for` entero como texto (token `FOR`, contando paréntesis y llaves, aunque ocupe varias líneas) y `control.c` lo vuelve a analizar en cada vuelta con un `yyparse` anidado. Igual `cargar("...")` (token `LOAD`) y la cabecera `deriv(f,` / `plot(f,` (tokens `HOF` y `PLOT`), que llevan el nombre de la función en lugar de su valor.
+- `else if` no necesita precedencias: un `if` solo va seguido de `else` cuando su rama es un bloque, nunca una expresión, así que no hay *dangling else*.
 
 Como `++` y `--` son incremento y decremento, `---1` es un error: hay que separar los signos (`- - -1`).
 
@@ -364,6 +423,11 @@ literalB = 1.0296
 
 ### Sin publicar
 
+- Bucle `for` en dos formas: `for (i = 0; i < n; i++) { ... }` y `for (x in [a, b, c]) { ... }`, anidable, dentro de funciones y con varias líneas de cuerpo; límite de 10⁶ vueltas.
+- `else if` encadenado: `if (a) {..} else if (b) {..} else {..}`.
+- `cargar("archivo")` ejecuta un archivo dentro de la sesión (con protección contra la carga recursiva).
+- Funciones de orden superior: `deriv(f, x)`, `integral(f, a, b)`, `sum(f, a, b)` y `plot(f, a, b)` (gráfica ASCII).
+- Los comandos (`print`, `printline`, conversiones...) se pueden usar dentro de bloques y funciones; `print` muestra su valor también dentro de funciones.
 - Romanos exactos: la conversión usa enteros de 64 bits y el rango de `rom(n)` pasa de ±4 × 10¹⁸ a |n| < 2⁵³ (±9 007 199 254 740 991), el mayor entero que un `double` representa sin ambigüedad. Antes, por ejemplo, `rom(4e18 - 1)` mostraba letras erróneas.
 - Errores corregidos con fuzzing y sanitizers: `skip` quedaba activo tras un error de sintaxis dentro de un `if`/`?:` no tomado (las asignaciones siguientes se ignoraban), la recursión exponencial (`f(x) => f(x) + f(x)`) ya no se cuelga al alcanzar el límite, y `&&`, `||`, `xor`, `nor`, `!` y `bin(1e300)` ya no tienen comportamiento indefinido con NaN o valores enormes.
 - Nuevos objetivos `make fuzz` y `make sanitize` (ASan + UBSan).
