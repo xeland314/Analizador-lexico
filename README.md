@@ -148,6 +148,24 @@ make example    # ejecuta examples/entrada.txt y regenera examples/salida.txt
 
 Bison y flex se ejecutan automáticamente desde `build.zig`; sus archivos generados quedan en `.zig-cache/`. La ruta de Zig del Makefile se puede cambiar con `make ZIG=zig`.
 
+### Edición de línea
+
+En una terminal (Linux, macOS, BSD) la calculadora incluye un editor de línea propio (`src/ui/line_editor.zig`, sin dependencias):
+
+| Tecla | Acción |
+|-------|--------|
+| `←` `→` (`Ctrl-B` `Ctrl-F`) | Mover el cursor |
+| `Ctrl/Alt + ←` `→` (`Alt-B` `Alt-F`) | Mover por palabras |
+| `↑` `↓` (`Ctrl-P` `Ctrl-N`) | Historial de la sesión |
+| `Inicio` `Fin` (`Ctrl-A` `Ctrl-E`) | Ir al inicio o al final |
+| `Retroceso` `Supr` | Borrar un carácter |
+| `Ctrl-U` / `Ctrl-K` / `Ctrl-W` | Borrar hasta el inicio / hasta el final / la palabra anterior |
+| `Ctrl-L` | Limpiar la pantalla |
+| `Ctrl-C` | Cancelar la línea actual |
+| `Ctrl-D` | Terminar (con la línea vacía) |
+
+Si la entrada viene de un archivo o tubería (`< entrada.txt`), o en WASM y Windows (cuya consola ya trae historial), se lee tal cual.
+
 ### Requisitos
 
 * **Bison 3.x** y **Flex 2.6** en el `PATH`.
@@ -196,6 +214,10 @@ Resultado:
 ---
 
 ## Changelog
+
+### v3.1 — Edición de línea
+
+- Flechas, historial (↑/↓), Inicio/Fin, Supr y atajos tipo readline en modo interactivo, implementados en Zig sin dependencias. Antes las flechas aparecían como `^[[A`.
 
 ### v3.0 — Gramática LALR sin conflictos y reorganización
 

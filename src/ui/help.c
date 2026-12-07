@@ -54,6 +54,7 @@ static void comandosEspeciales(void)
     printf("%sComandos y Conversiones:%s\n", CCELESTE, NORMAL);
     printf("\t%sexit%s: Salir | %stabla_de_valores%s: Ver variables | %sprintline()%s: Línea divisoria\n", NAMARILLO, NORMAL, NAMARILLO, NORMAL, NAMARILLO, NORMAL);
     printf("\t%sconvertir(n)%s: Muestra 'n' en todas las bases.\n", NAMARILLO, NORMAL);
+    printf("\t%sTeclado:%s ← → mover, ↑ ↓ historial, Ctrl-C cancelar línea, Ctrl-D salir\n", NAMARILLO, NORMAL);
     printf("\t%sBIN(n), HEX(n), ROM(n), ...%s: Convierte 'n' a la base indicada.\n", NAMARILLO, NORMAL);
 }
 

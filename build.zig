@@ -61,12 +61,22 @@ pub fn build(b: *std.Build) void {
     });
     symbols.linkLibC();
 
+    // Editor de línea (Zig): lo usa el lexer como fuente de entrada.
+    const editor_mod = b.createModule(.{
+        .root_source_file = b.path("src/ui/line_editor.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const editor = b.addObject(.{ .name = "line_editor", .root_module = editor_mod });
+    editor.linkLibC();
+
     // Ejecutable
     const exe = b.addExecutable(.{
         .name = "calculadora",
         .root_module = b.createModule(.{ .target = target, .optimize = optimize }),
     });
     addCalculator(b, exe, gen, symbols);
+    exe.addObject(editor);
     exe.addCSourceFile(.{ .file = b.path("src/main.c"), .flags = &c_flags });
     if (is_wasm) {
         exe.rdynamic = true;
@@ -87,5 +97,8 @@ pub fn build(b: *std.Build) void {
         }),
     });
     addCalculator(b, tests, gen, symbols);
+    // Los tests importan el editor como módulo: así prueban Editor/History y
+    // a la vez aportan line_editor_read, que necesita el lexer.
+    tests.root_module.addImport("line_editor", editor_mod);
     b.step("test", "Ejecuta los tests").dependOn(&b.addRunArtifact(tests).step);
 }

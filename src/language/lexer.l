@@ -15,6 +15,11 @@
 
 #define YY_DECL int yylex(YYSTYPE *lval)
 
+/* La entrada pasa por el editor de línea (flechas, historial...) cuando
+   stdin es una terminal; si no, se lee tal cual. Ver src/ui/line_editor.zig. */
+size_t line_editor_read(char *buf, size_t max);
+#define YY_INPUT(buf, result, max_size) ((result) = line_editor_read((buf), (max_size)))
+
 #define OP(token, code)  do { lval->op = (code); return TK_##token; } while (0)
 #define CONV_TO(b)       do { lval->base = (b); return TK_CONV; } while (0)
 %}
