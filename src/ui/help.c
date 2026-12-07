@@ -75,12 +75,13 @@ static void comandosEspeciales(void)
 
 static void novedades(void)
 {
-    printf("%sNovedades - v3.0:%s\n", CCELESTE, NORMAL);
-    printf("\t%sGramática LALR sin conflictos:%s operadores agrupados por nivel\n", NVERDE, NORMAL);
-    printf("\t  de precedencia (antes: GLR con 13 S/R + 2 R/R).\n");
-    printf("\t%sFunciones de usuario funcionales:%s f(x,y) => {x^2 + y^2}\n", NVERDE, NORMAL);
-    printf("\t%sRomanos con vínculo:%s rayas '_' sobre las letras (4000 = IV con raya)\n", NVERDE, NORMAL);
-    printf("\t%sGrados:%s sin(90º) o sin(90 deg)\n", NVERDE, NORMAL);
+    printf("%sNovedades - v3.3:%s\n", CCELESTE, NORMAL);
+    printf("\t%sBucles:%s for (i = 0; i < 5; i++) { ... } y for (x in [1, 4, 9]) { ... }\n", NVERDE, NORMAL);
+    printf("\t%sCondicionales:%s if (a) { ... } else if (b) { ... } else { ... }\n", NVERDE, NORMAL);
+    printf("\t%sCálculo:%s deriv(f, x), integral(f, a, b), sum(f, a, b), plot(f, a, b)\n", NVERDE, NORMAL);
+    printf("\t%sArchivos:%s cargar(\"funciones.txt\")\n", NVERDE, NORMAL);
+    printf("\t%sConsola:%s Tab autocompleta, colores, historial en ~/.calc_history\n", NVERDE, NORMAL);
+    printf("\t  y errores en español que señalan la columna con ^.\n");
 }
 
 void show_help(void)

@@ -456,7 +456,7 @@ literalB = 1.0296
 
 ## Changelog
 
-### Sin publicar
+### v3.3 — Bucles, cálculo, consola e instalador
 
 - Instalador para Linux (`packaging/install.sh`, `make install` / `make uninstall`) con página de manual y entrada de menú.
 - Consola: autocompletado con `Tab`, colores mientras se escribe, historial guardado entre sesiones (`~/.calc_history`) y errores de sintaxis que señalan la columna con `^`.
