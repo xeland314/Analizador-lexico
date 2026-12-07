@@ -57,6 +57,12 @@ static void print_in_base(double num, int base)
     int n = 0;
     double integral;
     double frac = modf(fabs(num), &integral);
+    /* La parte entera tiene que caber en 64 bits (y no ser inf/NaN):
+       convertir un double fuera de rango a entero es indefinido. */
+    if (!(integral < 18446744073709551616.0)) {
+        puts("Sin representación.");
+        return;
+    }
     unsigned long long whole = (unsigned long long)integral;
 
     if (num < 0) putchar('-');

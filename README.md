@@ -210,7 +210,9 @@ Los comentarios van entre almohadillas: `# esto es un comentario #`, en cualquie
 │   ├── parser_test.zig       # Aritmética, precedencia, variables, funciones
 │   ├── language_test.zig     # Comandos, errores, bloques, if, recursión
 │   ├── modules_test.zig      # Operadores, builtins, bases, romanos, símbolos
-│   └── editor_test.zig       # Editor de línea, tecla por tecla
+│   ├── editor_test.zig       # Editor de línea, tecla por tecla
+│   ├── fuzz_test.zig         # Fuzzing del parser y regresiones encontradas
+│   └── sanitize/             # Driver y casos para ASan/UBSan (make sanitize)
 ├── examples/                 # entrada.txt y su salida
 └── docs/imgs/
 ```
@@ -242,12 +244,19 @@ Como `++` y `--` son incremento y decremento, `---1` es un error: hay que separa
 make            # o: zig build          -> zig-out/bin/calculadora
 make run        # o: zig build run
 make test       # o: zig build test
+make fuzz       # o: zig build test --fuzz -Doptimize=ReleaseSafe
+make sanitize   # parser + módulos C con gcc -fsanitize=address,undefined
 make wasm       # o: zig build -Doptimize=ReleaseSmall -Dtarget=wasm32-wasi
 make example    # ejecuta examples/entrada.txt y regenera examples/salida.txt
 make install    # copia el ejecutable a /usr/local/bin/calculadora
 ```
 
 Bison y flex se ejecutan automáticamente desde `build.zig`; sus archivos generados quedan en `.zig-cache/`. La ruta de Zig del Makefile se puede cambiar con `make ZIG=zig`.
+
+### Fuzzing y sanitizers
+
+- `make fuzz` lanza el fuzzer de Zig sobre `tests/fuzz_test.zig`, que pasa bytes arbitrarios al parser (terminados en `exit`). No termina solo: muestra una interfaz web con la cobertura y se detiene con `Ctrl-C`. Usa `ReleaseSafe` porque en Debug el backend propio de Zig 0.15 no instrumenta la cobertura. Con `make test` el mismo test solo recorre su corpus.
+- `make sanitize` compila el parser, el lexer y los módulos C con `gcc -fsanitize=address,undefined,float-cast-overflow` (la tabla de símbolos de Zig se enlaza como objeto) y los ejecuta sobre `examples/entrada.txt` y `tests/sanitize/casos/*.txt`: fugas de memoria, accesos inválidos y comportamiento indefinido abortan con un informe. También acepta archivos propios: `tests/sanitize/run.sh archivo.txt`.
 
 ### Edición de línea
 

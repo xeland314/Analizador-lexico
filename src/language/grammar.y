@@ -97,7 +97,9 @@ Program
 
 Line
     :   LineBody '\n'   { ctx->nlines++; }
-    |   error '\n'      { ctx->nlines++; yyerrok; }
+    /* Un error dentro de una rama no elegida (if/?:) descarta la regla que
+       debía restar su ctx->skip: al recuperarse, ya no queda ninguna abierta. */
+    |   error '\n'      { ctx->nlines++; ctx->skip = 0; yyerrok; }
     |   EXIT            { YYACCEPT; }
     ;
 
@@ -135,7 +137,7 @@ Expr
     |   IfHead Block ELSE       { ctx->skip += (int)!!$1 - !$1; }
         Block                   { ctx->skip -= !!$1; $$ = $1 ? $2 : $5; }
     |   ADDOP Expr %prec UNARY  { $$ = ($1 == '-') ? -$2 : $2; }
-    |   '!' Expr %prec UNARY    { $$ = !(int)$2; }
+    |   '!' Expr %prec UNARY    { $$ = !to_int($2); }
     |   Expr '!'                { $$ = factorial($1); }
     |   Expr DEGREES            { $$ = $1 * M_PI / 180.0; }
     |   Expr OROP  Expr         { $$ = apply_operator($2, $1, $3); }

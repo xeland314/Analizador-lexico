@@ -1,0 +1,37 @@
+# Funciones de usuario: redefinición, recursión, errores dentro del cuerpo #
+f(x) => x * 2
+f(3)
+f(x) => x * 3
+f(3)
+f(x, y) => x + y
+f(1, 2)
+f(1)
+f(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
+g(x) => x +
+g(1)
+h(x) => h(x)
+h(1)
+suma(n) => n <= 0 ? 0 : n + suma(n - 1)
+suma(100)
+suma(1000)
+suma(5)
+par(n) => n == 0 ? 1 : impar(n - 1)
+impar(n) => n == 0 ? 0 : par(n - 1)
+par(10)
+k(x) => k(x) + k(x)
+k(1)
+r(x) => r(x) => x
+r(1)
+r(2)
+e(x) => exit
+e(1)
+w(x) => { x = x + 1 ; x * 2 }
+w(4)
+x
+fact(n) => if (n <= 1) { 1 } else { n * fact(n - 1) }
+fact(10)
+z(a) => a(2)
+z(3)
+largo(x) => x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + x + 1
+largo(1)
+exit

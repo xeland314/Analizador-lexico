@@ -1,0 +1,28 @@
+# Recuperación de errores: los identificadores pendientes deben liberarse #
+x =
+x y z
+abc def + ghi(
+f(a, b) => a +
+1 + + 2
+foo bar(baz qux
+y = 3 ) ) )
+12abc
+_ . @ $
+b"102"
+h"zz"
+r"MMXXIV" + r"xyz"
+"sin cierre
+{ a = 1 ; b =
+if (0) { 1 + }
+m = 4
+m
+0 ? q = : 2
+n = 5
+n
+if (1 { 2 }
+convertir(
+++
+x++ ++ --y
+tabla_de_valores
+info
+exit

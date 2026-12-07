@@ -4,4 +4,5 @@ test {
     _ = @import("language_test.zig");
     _ = @import("modules_test.zig");
     _ = @import("editor_test.zig");
+    _ = @import("fuzz_test.zig");
 }
