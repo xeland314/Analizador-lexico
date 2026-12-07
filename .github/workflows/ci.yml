@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Compilar y probar (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar bison y flex
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bison flex
+          bison --version | head -1
+          flex --version
+
+      # setup-zig también guarda en caché el directorio global de Zig.
+      - name: Instalar Zig 0.15.2
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.15.2
+
+      - name: Compilar (nativo)
+        run: zig build --summary all
+
+      - name: Tests
+        run: zig build test --summary all
+
+      - name: Prueba rápida del ejecutable
+        run: echo "2+3*4" | ./zig-out/bin/calculadora
+
+      - name: Compilación cruzada wasm32-wasi
+        run: zig build -Doptimize=ReleaseSmall -Dtarget=wasm32-wasi --prefix out/wasm32-wasi
+
+      - name: Compilación cruzada x86_64-windows
+        run: zig build -Doptimize=ReleaseSafe -Dtarget=x86_64-windows --prefix out/x86_64-windows
+
+      - name: Compilación cruzada aarch64-macos
+        run: zig build -Doptimize=ReleaseSafe -Dtarget=aarch64-macos --prefix out/aarch64-macos
+
+      - name: Listar artefactos
+        run: ls -lR out

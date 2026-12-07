@@ -1,5 +1,7 @@
 # Reconocedor de expresiones matemáticas
 
+[![CI](https://github.com/xeland314/Analizador-lexico/actions/workflows/ci.yml/badge.svg)](https://github.com/xeland314/Analizador-lexico/actions/workflows/ci.yml)
+
 Calculadora de consola construida con **Flex** y **Bison**, compilada con **Zig**. Reconoce números en 11 sistemas de numeración, convierte entre ellos y ofrece un pequeño lenguaje con variables, funciones, condicionales y bloques.
 
 ```
@@ -269,6 +271,12 @@ Si la entrada viene de un archivo o tubería (`< entrada.txt`), o en WASM y Wind
 
 * **Bison 3.x** y **Flex 2.6** en el `PATH`.
 * **Zig 0.15.2** o superior.
+
+### Integración continua / Descargas
+
+Cada push y pull request a `main` ejecuta en GitHub Actions la compilación, los tests y la compilación cruzada a `wasm32-wasi`, Windows y macOS ([`ci.yml`](.github/workflows/ci.yml)).
+
+Al publicar una etiqueta `v*` se generan binarios listos para usar en la página de [Releases](https://github.com/xeland314/Analizador-lexico/releases) ([`release.yml`](.github/workflows/release.yml)): Linux (x86_64 y aarch64, estáticos), Windows x86_64 (`.zip`), macOS (x86_64 y aarch64) y `calculadora.wasm` para WASI (por ejemplo `wasmtime calculadora-vX.Y.Z-wasm32-wasi.wasm`), junto con `SHA256SUMS.txt`.
 
 ## Ejemplos de uso
 
