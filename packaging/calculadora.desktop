@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Calculadora
+Name[en]=Calculator (expressions)
+GenericName=Calculadora de expresiones
+Comment=Reconocedor de expresiones matemáticas: bases, romanos, funciones, bucles y gráficas ASCII
+Comment[en]=Mathematical expression recognizer: bases, Roman numerals, functions, loops and ASCII plots
+Exec=calculadora
+Icon=accessories-calculator
+Terminal=true
+Categories=Utility;Calculator;
+Keywords=calculator;calculadora;roman;romanos;bases;math;

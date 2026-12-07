@@ -2,7 +2,7 @@
 ZIG ?= $(HOME)/mybin/zig-x86_64-linux-0.15.2/zig
 EXEC = zig-out/bin/calculadora
 
-.PHONY: all run test fuzz sanitize wasm example install clean
+.PHONY: all run test fuzz sanitize wasm example install uninstall clean
 
 all:
 	$(ZIG) build
@@ -31,9 +31,14 @@ wasm:
 example: all
 	$(EXEC) < examples/entrada.txt > examples/salida.txt
 
-install: all
-	sudo cp $(EXEC) /usr/local/bin/calculadora
-	@echo "Instalado como 'calculadora' en /usr/local/bin"
+# Instalador para Linux (ver packaging/install.sh): binario, man, menú y docs.
+# PREFIX=~/.local para instalar sin permisos de administrador.
+PREFIX ?= /usr/local
+install:
+	ZIG=$(ZIG) packaging/install.sh --prefix $(PREFIX)
+
+uninstall:
+	packaging/install.sh --prefix $(PREFIX) --uninstall
 
 clean:
 	rm -rf zig-out/ .zig-cache/

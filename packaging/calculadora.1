@@ -1,0 +1,47 @@
+.TH CALCULADORA 1 "diciembre 2026" "calculadora 3.3" "Manual de usuario"
+.SH NOMBRE
+calculadora \- reconocedor de expresiones matemáticas
+.SH SINOPSIS
+.B calculadora
+.br
+.B calculadora
+.RI < archivo
+.SH DESCRIPCIÓN
+Lee expresiones línea a línea y muestra su valor. Reconoce números en
+bases 2 a 16 y romanos (con barras de millares), variables, funciones de
+usuario, bloques, condicionales, bucles \fBfor\fR, cálculo numérico y
+gráficas ASCII. Escriba \fBhelp\fR dentro del programa para ver la ayuda
+completa.
+.SH EJEMPLOS
+.nf
+2 + 3 * 4
+x = 5; x += 2
+f(x, y) => x^2 + y
+if (x > 3) { print(x) } else if (x > 0) { 1 } else { 0 }
+for (i = 1; i <= 3; i++) { print(i) }
+for (v in [1, 4, 9]) { print(sqrt(v)) }
+rom(4500)        hex(255)        convertir(42)
+b"1011" + h"FF"  r"MMXXVI"       sin(30º)
+deriv(sin, 0)    integral(sin, 0, pi)
+sum(f, 1, 10)    plot(sin, -3, 3)
+cargar("funciones.txt")
+exit
+.fi
+.SH TECLADO
+En una terminal: flechas para mover el cursor y recorrer el historial,
+\fBTab\fR para autocompletar, \fBCtrl\-A\fR/\fBCtrl\-E\fR inicio y fin,
+\fBCtrl\-U\fR/\fBCtrl\-K\fR/\fBCtrl\-W\fR para borrar, \fBCtrl\-L\fR limpia
+la pantalla, \fBCtrl\-C\fR cancela la línea y \fBCtrl\-D\fR sale.
+.SH ENTORNO
+.TP
+.B CALC_HISTORY
+Archivo de historial (por defecto \fI~/.calc_history\fR). Vacío: no se guarda.
+.TP
+.B NO_COLOR
+Si tiene valor, no se colorea la línea mientras se escribe.
+.SH ARCHIVOS
+.TP
+.I ~/.calc_history
+Historial de las sesiones interactivas.
+.SH VÉASE TAMBIÉN
+https://github.com/xeland314/Analizador-lexico

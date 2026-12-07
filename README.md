@@ -273,6 +273,7 @@ Los comentarios van entre almohadillas: `# esto es un comentario #`, en cualquie
 │   ├── fuzz_test.zig         # Fuzzing del parser y regresiones encontradas
 │   └── sanitize/             # Driver y casos para ASan/UBSan (make sanitize)
 ├── examples/                 # entrada.txt y su salida
+├── packaging/                # instalador Linux, página de manual y .desktop
 └── docs/imgs/
 ```
 
@@ -309,10 +310,30 @@ make fuzz       # o: zig build test --fuzz -Doptimize=ReleaseSafe
 make sanitize   # parser + módulos C con gcc -fsanitize=address,undefined
 make wasm       # o: zig build -Doptimize=ReleaseSmall -Dtarget=wasm32-wasi
 make example    # ejecuta examples/entrada.txt y regenera examples/salida.txt
-make install    # copia el ejecutable a /usr/local/bin/calculadora
+make install    # instalador para Linux (ver abajo); PREFIX=~/.local sin sudo
+make uninstall  # desinstala lo que instaló make install
 ```
 
 Bison y flex se ejecutan automáticamente desde `build.zig`; sus archivos generados quedan en `.zig-cache/`. La ruta de Zig del Makefile se puede cambiar con `make ZIG=zig`.
+
+### Instalación en Linux
+
+`packaging/install.sh` (o `make install`) compila en ReleaseSafe e instala:
+
+- el ejecutable `calculadora` en `bin/`,
+- la página de manual (`man calculadora`),
+- una entrada de menú que la abre en una terminal (`share/applications/calculadora.desktop`),
+- el README, la licencia y el ejemplo en `share/doc/calculadora/`, junto con un manifiesto para desinstalar.
+
+```bash
+packaging/install.sh                 # en /usr/local (pide la contraseña)
+packaging/install.sh --user          # en ~/.local, sin permisos de administrador
+packaging/install.sh --prefix /opt/calc
+packaging/install.sh --binary ./calculadora   # usa un binario ya compilado (p. ej. de un release)
+packaging/install.sh --uninstall     # con el mismo prefijo que al instalar
+```
+
+Si el destino requiere permisos de administrador, la contraseña se pide en una ventana gráfica (`sudo -A` con el askpass de LXQt, `ssh-askpass` o `pkexec`) y, sin entorno gráfico, en la terminal. Todos los archivos se copian en una sola operación, así que solo se pide una vez.
 
 ### Fuzzing y sanitizers
 
@@ -437,6 +458,7 @@ literalB = 1.0296
 
 ### Sin publicar
 
+- Instalador para Linux (`packaging/install.sh`, `make install` / `make uninstall`) con página de manual y entrada de menú.
 - Consola: autocompletado con `Tab`, colores mientras se escribe, historial guardado entre sesiones (`~/.calc_history`) y errores de sintaxis que señalan la columna con `^`.
 - Bucle `for` en dos formas: `for (i = 0; i < n; i++) { ... }` y `for (x in [a, b, c]) { ... }`, anidable, dentro de funciones y con varias líneas de cuerpo; límite de 10⁶ vueltas.
 - `else if` encadenado: `if (a) {..} else if (b) {..} else {..}`.
