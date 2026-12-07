@@ -365,6 +365,9 @@ literalB = 1.0296
 ### Sin publicar
 
 - Romanos exactos: la conversión usa enteros de 64 bits y el rango de `rom(n)` pasa de ±4 × 10¹⁸ a |n| < 2⁵³ (±9 007 199 254 740 991), el mayor entero que un `double` representa sin ambigüedad. Antes, por ejemplo, `rom(4e18 - 1)` mostraba letras erróneas.
+- Errores corregidos con fuzzing y sanitizers: `skip` quedaba activo tras un error de sintaxis dentro de un `if`/`?:` no tomado (las asignaciones siguientes se ignoraban), la recursión exponencial (`f(x) => f(x) + f(x)`) ya no se cuelga al alcanzar el límite, y `&&`, `||`, `xor`, `nor`, `!` y `bin(1e300)` ya no tienen comportamiento indefinido con NaN o valores enormes.
+- Nuevos objetivos `make fuzz` y `make sanitize` (ASan + UBSan).
+- GitHub Actions: CI en cada push/PR y binarios publicados en cada tag `v*`.
 
 ### v3.1 — Edición de línea
 
