@@ -131,9 +131,9 @@ install -Dm644 "$ROOT/examples/entrada.txt"       "$STAGE/share/doc/$NAME/ejempl
 
 say "Instalando en $PREFIX"
 if writable "$PREFIX"; then
-    mkdir -p "$PREFIX" && cp -R "$STAGE/." "$PREFIX/"
+    mkdir -p "$PREFIX" && cp -R --remove-destination "$STAGE/." "$PREFIX/"
 else
-    as_root sh -c 'mkdir -p "$1" && cp -R "$2/." "$1/" && chmod -R u+rwX,go+rX "$1/bin/calculadora" "$1/share/doc/calculadora"' \
+    as_root sh -c 'mkdir -p "$1" && cp -R --remove-destination "$2/." "$1/" && chmod -R u+rwX,go+rX "$1/bin/calculadora" "$1/share/doc/calculadora"' \
         sh "$PREFIX" "$STAGE"
 fi
 
