@@ -13,6 +13,13 @@
  *     (token FUNCDEF), eliminando el conflicto R/R entre definir y llamar.
  *   - '{' ... '}' es siempre un bloque; un bloque con una sola expresión
  *     cubre el antiguo uso de llaves como agrupación.
+ *   - "else if" no necesita precedencias: un if solo va seguido de ELSE
+ *     cuando su "then" es un Block, nunca un Expr, así que no hay "dangling
+ *     else" que resolver.
+ *   - Lo que se ejecuta varias veces o en otro momento se captura como texto
+ *     en el lexer y se vuelve a analizar con un yyparse anidado: el for entero
+ *     (token FOR), cargar("archivo") (LOAD) y la cabecera "deriv(f," / "plot(f,"
+ *     (HOF / PLOT), que lleva el NOMBRE de la función, no su valor.
  *
  * Evaluación perezosa: como los valores se calculan al reducir, las dos
  * ramas de un if/?: se analizan siempre. La rama no elegida se analiza con
@@ -33,9 +40,12 @@
 %code {
     #include <stdio.h>
     #include <stdlib.h>
+    #include <string.h>
     #include <math.h>
     #include "core/symbols.h"
     #include "core/functions.h"
+    #include "core/control.h"
+    #include "math/calculus/calculus.h"
     #include "math/operators/operators.h" /* también define M_PI */
     #include "math/builtins/math_builtins.h"
     #include "math/base_conversion/base_conv.h"
@@ -46,6 +56,7 @@
     void yyerror(ParserContext *ctx, const char *msg);
 
     static void   show_result(ParserContext *ctx, double value);
+    static void   print_value(ParserContext *ctx, double value);
     static double assign(ParserContext *ctx, char *name, int op, double value);
     static double increment(ParserContext *ctx, char *name, int delta, int postfix);
 }
@@ -64,13 +75,36 @@
     ArgList args;
 }
 
-%token EXIT TABLE HELP PRINT PRINTLINE IF ELSE ERROR DEGREES
-%token <real> NUM
-%token <id>   ID FUNCDEF
-%token <op>   ASSIGN OROP XOR AND EQOP RELOP ADDOP MULOP POWOP INCDEC
-%token <base> CONV
+/* Los alias entre comillas son los nombres que aparecen en los errores. */
+%token EXIT      "exit"
+%token TABLE     "tabla_de_valores"
+%token HELP      "help"
+%token PRINT     "print"
+%token PRINTLINE "printline"
+%token IF        "if"
+%token ELSE      "else"
+%token ERROR     "símbolo no válido"
+%token DEGREES   "grados (º)"
+%token <real> NUM       "número"
+%token <id>   ID        "identificador"
+%token <id>   FUNCDEF   "definición de función"
+%token <id>   FOR       "for"
+%token <id>   LOAD      "cargar"
+%token <id>   HOF       "deriv/integral/sum"
+%token <id>   PLOT      "plot"
+%token <op>   ASSIGN    "asignación (= += -= *= /=)"
+%token <op>   OROP      "operador || nor"
+%token <op>   XOR       "xor"
+%token <op>   AND       "operador &&"
+%token <op>   EQOP      "operador == !="
+%token <op>   RELOP     "operador < <= > >="
+%token <op>   ADDOP     "operador + -"
+%token <op>   MULOP     "operador * / %"
+%token <op>   POWOP     "operador ^"
+%token <op>   INCDEC    "operador ++ --"
+%token <base> CONV      "conversión de base"
 
-%type <real> Expr Assignment Statement Block StatementList IfHead
+%type <real> Expr Assignment Statement Block StatementList IfHead IfExpr ElseBranch Command
 %type <args> Args
 
 %destructor { free($$); } <id>
@@ -99,7 +133,7 @@ Line
     :   LineBody '\n'   { ctx->nlines++; }
     /* Un error dentro de una rama no elegida (if/?:) descarta la regla que
        debía restar su ctx->skip: al recuperarse, ya no queda ninguna abierta. */
-    |   error '\n'      { ctx->nlines++; ctx->skip = 0; yyerrok; }
+    |   error '\n'      { ctx->nlines++; ctx->errors++; ctx->skip = 0; yyerrok; }
     |   EXIT            { YYACCEPT; }
     ;
 
@@ -110,13 +144,20 @@ LineBody
     |   Command
     ;
 
+/* Los comandos también pueden ir dentro de un bloque (y por tanto en el
+   cuerpo de un for o de una función): por eso respetan ctx->skip. Valen 0,
+   salvo print, que vale lo que imprime, y for, que vale lo que valió su
+   cuerpo en la última vuelta. */
 Command
-    :   TABLE                   { symbol_print_table(); }
-    |   HELP                    { show_help(); }
-    |   PRINTLINE '(' ')'       { print_separator(); }
-    |   PRINT '(' Expr ')'      { show_result(ctx, $3); }
-    |   CONV '(' Expr ')'       { print_conversion($1, $3); }
-    |   FUNCDEF                 { function_define_from_text($1); free($1); }
+    :   TABLE                   { $$ = 0; if (!ctx->skip) symbol_print_table(); }
+    |   HELP                    { $$ = 0; if (!ctx->skip) show_help(); }
+    |   PRINTLINE '(' ')'       { $$ = 0; if (!ctx->skip) print_separator(); }
+    |   PRINT '(' Expr ')'      { $$ = $3; if (!ctx->skip) print_value(ctx, $3); }
+    |   CONV '(' Expr ')'       { $$ = 0; if (!ctx->skip) print_conversion($1, $3); }
+    |   FUNCDEF                 { $$ = 0; if (!ctx->skip) function_define_from_text($1); free($1); }
+    |   FOR                     { $$ = ctx->skip ? 0 : loop_run($1); free($1); }
+    |   LOAD                    { $$ = 0; if (!ctx->skip) load_file($1, ctx->is_sub_eval); free($1); }
+    |   PLOT Args ')'           { $$ = 0; if (!ctx->skip) plot_function($1, &$2); free($1); }
     ;
 
 Assignment
@@ -127,15 +168,14 @@ Expr
     :   NUM
     |   ID                      { $$ = symbol_get($1); free($1); }
     |   ID '(' Args ')'         { $$ = ctx->skip ? 0 : function_call($1, &$3); free($1); }
+    |   HOF Args ')'            { $$ = ctx->skip ? 0 : higher_order_call($1, &$2); free($1); }
     |   ID INCDEC               { $$ = increment(ctx, $1, $2, 1); }
     |   INCDEC ID               { $$ = increment(ctx, $2, $1, 0); }
     |   '(' Expr ')'            { $$ = $2; }
     |   '[' Expr ']'            { $$ = $2; }
     |   '|' Expr '|'            { $$ = fabs($2); }
     |   Block
-    |   IfHead Block            { ctx->skip -= !$1; $$ = $1 ? $2 : 0; }
-    |   IfHead Block ELSE       { ctx->skip += (int)!!$1 - !$1; }
-        Block                   { ctx->skip -= !!$1; $$ = $1 ? $2 : $5; }
+    |   IfExpr
     |   ADDOP Expr %prec UNARY  { $$ = ($1 == '-') ? -$2 : $2; }
     |   '!' Expr %prec UNARY    { $$ = !to_int($2); }
     |   Expr '!'                { $$ = factorial($1); }
@@ -151,6 +191,20 @@ Expr
     |   Expr '?'                { ctx->skip += !$1; }
         Expr ':'                { ctx->skip += (int)!!$1 - !$1; }
         Expr                    { ctx->skip -= !!$1; $$ = $1 ? $4 : $7; }
+    ;
+
+/* if (c) {..} [else {..} | else if (d) {..} ...]: la rama else se analiza
+   con ctx->skip si la condición fue cierta; un "else if" encadenado abre su
+   propio IfHead dentro de ella. */
+IfExpr
+    :   IfHead Block            { ctx->skip -= !$1; $$ = $1 ? $2 : 0; }
+    |   IfHead Block ELSE       { ctx->skip += (int)!!$1 - !$1; }
+        ElseBranch              { ctx->skip -= !!$1; $$ = $1 ? $2 : $5; }
+    ;
+
+ElseBranch
+    :   Block
+    |   IfExpr
     ;
 
 /* Evalúa la condición y, si es falsa, desactiva los efectos del bloque "then". */
@@ -180,6 +234,7 @@ StatementList
 Statement
     :   Assignment
     |   Expr
+    |   Command
     ;
 
 Separators
@@ -226,6 +281,35 @@ const char *parser_last_error(size_t *col)
     return last_error_line;
 }
 
+/* Traduce el mensaje de bison ("syntax error, unexpected X, expecting Y or Z")
+   al español: "no se esperaba X; se esperaba Y o Z". */
+static void translate_error(const char *msg, char *out, size_t cap)
+{
+    static const struct { const char *en, *es; } words[] = {
+        { "syntax error, ", "" },          { "syntax error", "error de sintaxis" },
+        { "unexpected ", "no se esperaba " }, { ", expecting ", "; se esperaba " },
+        { " or ", " o " },                 { "'\\n'", "fin de línea" },
+        { "end of file", "fin de la entrada" }, { "memory exhausted", "memoria agotada" },
+    };
+    size_t n = 0;
+    while (*msg && n + 1 < cap) {
+        size_t i, k = sizeof words / sizeof *words;
+        for (i = 0; i < k; i++) {
+            size_t len = strlen(words[i].en);
+            if (strncmp(msg, words[i].en, len) == 0) {
+                size_t m = strlen(words[i].es);
+                if (n + m >= cap) m = cap - n - 1;
+                memcpy(out + n, words[i].es, m);
+                n += m;
+                msg += len;
+                break;
+            }
+        }
+        if (i == k) out[n++] = *msg++;
+    }
+    out[n] = '\0';
+}
+
 void yyerror(ParserContext *ctx, const char *msg)
 {
     char *line = last_error_line;
@@ -235,7 +319,9 @@ void yyerror(ParserContext *ctx, const char *msg)
     int on_screen = !ctx->is_sub_eval && line_editor_is_interactive();
 
     if (on_screen) print_caret(line, col, line_editor_prompt_width());
-    fprintf(stderr, "%s>> Error de sintaxis: %s%s\n", PROJO, msg, NORMAL);
+    char text[512];
+    translate_error(msg, text, sizeof text);
+    fprintf(stderr, "%s>> Error de sintaxis: %s%s\n", PROJO, text, NORMAL);
     if (!on_screen && len > 0) {
         fprintf(stderr, "   %s\n", line);
         print_caret(line, col, 3);
@@ -247,6 +333,13 @@ static void show_result(ParserContext *ctx, double value)
     ctx->last_result = value;
     if (!ctx->is_sub_eval)
         printf("%s\t>>\t%s%.16f%s\n", NAMARILLO, CAZUL, value, NORMAL);
+}
+
+/* print() muestra el valor siempre, también dentro de funciones y bucles. */
+static void print_value(ParserContext *ctx, double value)
+{
+    ctx->last_result = value;
+    printf("%s\t>>\t%s%.16f%s\n", NAMARILLO, CAZUL, value, NORMAL);
 }
 
 /* op es '=' para la asignación simple o el operador de +=, -=, *=, /=. */

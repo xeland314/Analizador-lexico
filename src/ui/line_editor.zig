@@ -159,7 +159,10 @@ pub const keywords = [_]Candidate{
     .{ .name = "hep", .call = true },               .{ .name = "oct", .call = true },
     .{ .name = "nnr", .call = true },               .{ .name = "dec", .call = true },
     .{ .name = "hxl", .call = true },               .{ .name = "hex", .call = true },
-    .{ .name = "rom", .call = true },
+    .{ .name = "rom", .call = true },               .{ .name = "for", .call = true },
+    .{ .name = "in", .call = false },               .{ .name = "cargar", .call = true },
+    .{ .name = "plot", .call = true },              .{ .name = "deriv", .call = true },
+    .{ .name = "integral", .call = true },          .{ .name = "sum", .call = true },
 };
 
 fn isKeyword(word: []const u8) bool {

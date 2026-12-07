@@ -22,9 +22,74 @@ size_t line_editor_read(char *buf, size_t max);
 
 #define OP(token, code)  do { lval->op = (code); return TK_##token; } while (0)
 #define CONV_TO(b)       do { lval->base = (b); return TK_CONV; } while (0)
+
+/*
+ * Captura de un for completo: "for (cabecera) { cuerpo }". El cuerpo se
+ * ejecuta varias veces, así que no se puede evaluar al reducir: se guarda el
+ * texto y src/core/control.c lo vuelve a analizar en cada vuelta. Se cuenta
+ * la profundidad de paréntesis (cabecera) y de llaves (cuerpo), de modo que
+ * el cuerpo puede ocupar varias líneas en modo interactivo.
+ */
+static struct {
+    char  *text;
+    size_t len, cap;
+    int    parens, braces;
+    enum { LOOP_HEADER, LOOP_BEFORE_BODY, LOOP_BODY } stage;
+} loop;
+
+static void loop_append(const char *s, size_t n)
+{
+    if (!loop.text) return; /* sin memoria: se sigue consumiendo el for */
+    if (loop.len + n + 1 > loop.cap) {
+        size_t cap = (loop.len + n + 1) * 2;
+        char *grown = realloc(loop.text, cap);
+        if (!grown) {
+            free(loop.text);
+            loop.text = NULL;
+            return;
+        }
+        loop.text = grown;
+        loop.cap = cap;
+    }
+    memcpy(loop.text + loop.len, s, n);
+    loop.len += n;
+    loop.text[loop.len] = '\0';
+}
+
+static void loop_begin(const char *s, size_t n)
+{
+    loop.cap = 128;
+    loop.len = 0;
+    loop.text = malloc(loop.cap);
+    if (loop.text) loop.text[0] = '\0';
+    loop.parens = 1;
+    loop.braces = 0;
+    loop.stage = LOOP_HEADER;
+    loop_append(s, n);
+}
+
+static void loop_discard(void)
+{
+    free(loop.text);
+    loop.text = NULL;
+}
+
+/* "cargar ( \"ruta\" )" -> "ruta" */
+static char *quoted_path(const char *text)
+{
+    const char *start = strchr(text, '"') + 1;
+    const char *end = strchr(start, '"');
+    char *path = malloc((size_t)(end - start) + 1);
+    if (path) {
+        memcpy(path, start, (size_t)(end - start));
+        path[end - start] = '\0';
+    }
+    return path;
+}
 %}
 
 %option noyywrap nounput noinput
+%x CAPTURA_FOR
 
 ALFA        [a-zA-Z]
 DIGITO      [0-9]
@@ -57,6 +122,13 @@ ROMANO          [rR]\"{romCienMillones}{romMillonDecena}{romMillones}{romMilCent
 /* Definición de función completa: f(a, b) => cuerpo */
 FUNCDEF     {ID}{WS}"("{WS}{ID}({WS}","{WS}{ID})*{WS}")"{WS}("=>"|"->")[^\n]*
 
+/* Funciones de orden superior: el primer argumento es el NOMBRE de una función */
+HOF         (?i:deriv|integral|sum){WS}"("{WS}{ID}{WS}","
+PLOT        (?i:plot){WS}"("{WS}{ID}{WS}","
+
+/* cargar("archivo") */
+LOAD        (?i:cargar){WS}"("{WS}\"[^\"\n]*\"{WS}")"
+
 %%
 
 "#"[^#\n]*"#"                       { /* comentario */ }
@@ -71,6 +143,10 @@ FUNCDEF     {ID}{WS}"("{WS}{ID}({WS}","{WS}{ID})*{WS}")"{WS}("=>"|"->")[^\n]*
 [Pp][Rr][Ii][Nn][Tt][Ll][Ii][Nn][Ee]       { return TK_PRINTLINE; }
 [Ii][Ff]                            { return TK_IF; }
 [Ee][Ll][Ss][Ee]                    { return TK_ELSE; }
+[Ff][Oo][Rr]{WS}"("                 { loop_begin(yytext, yyleng); BEGIN(CAPTURA_FOR); }
+{LOAD}                              { lval->id = quoted_path(yytext); return lval->id ? TK_LOAD : TK_ERROR; }
+{HOF}                               { lval->id = strdup(yytext); return TK_HOF; }
+{PLOT}                              { lval->id = strdup(yytext); return TK_PLOT; }
 [Pp][Ii]                            { lval->real = M_PI; return TK_NUM; }
 [Ee][Uu][Ll][Ee][Rr]                { lval->real = M_E;  return TK_NUM; }
 "º"|"°"|[Dd][Ee][Gg]                { return TK_DEGREES; }
@@ -130,6 +206,48 @@ FUNCDEF     {ID}{WS}"("{WS}{ID}({WS}","{WS}{ID})*{WS}")"{WS}("=>"|"->")[^\n]*
     /* --- Errores --- */
 {DIGITO}+{ALFA}+{DIGITO}*|"_"|"."   { printf("Secuencia no válida: %s\n", yytext); return TK_ERROR; }
 .                                   { printf("Carácter no reconocido: %s\n", yytext); return TK_ERROR; }
+
+    /* --- Captura de un for (ver loop_begin) --- */
+<CAPTURA_FOR>{
+"#"[^#\n]*"#"                       { loop_append(yytext, yyleng); }
+[ \t\r\n]+                          { loop_append(yytext, yyleng); }
+"{"                                 {
+        if (loop.stage == LOOP_BEFORE_BODY) loop.stage = LOOP_BODY;
+        if (loop.stage == LOOP_BODY) loop.braces++;
+        loop_append(yytext, yyleng);
+    }
+"}"                                 {
+        loop_append(yytext, yyleng);
+        if (loop.stage == LOOP_BODY && --loop.braces == 0) {
+            BEGIN(INITIAL);
+            if (!loop.text) return TK_ERROR;
+            lval->id = loop.text;
+            loop.text = NULL;
+            return TK_FOR;
+        }
+    }
+[^{}]                               {
+        if (loop.stage == LOOP_BEFORE_BODY) {
+            /* Tras la cabecera solo puede venir el cuerpo entre llaves. */
+            printf("Se esperaba '{' tras la cabecera del for\n");
+            loop_discard();
+            yyless(0);
+            BEGIN(INITIAL);
+            return TK_ERROR;
+        }
+        if (loop.stage == LOOP_HEADER) {
+            if (yytext[0] == '(') loop.parens++;
+            if (yytext[0] == ')' && --loop.parens == 0) loop.stage = LOOP_BEFORE_BODY;
+        }
+        loop_append(yytext, yyleng);
+    }
+<<EOF>>                             {
+        printf("for sin cerrar: falta '}' o ')'\n");
+        loop_discard();
+        BEGIN(INITIAL);
+        return TK_ERROR;
+    }
+}
 
 %%
 

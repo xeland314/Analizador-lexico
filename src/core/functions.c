@@ -42,18 +42,32 @@ void function_define_from_text(const char *text)
     printf("%sFunción registrada:%s %s(%s) => %s\n", NVERDE, NORMAL, name, params, body);
 }
 
-/* Evalúa el cuerpo con una sub-llamada al parser sobre un buffer nuevo. */
-static double eval_body(const char *body)
+/*
+ * Analiza `source` con una sub-llamada al parser sobre un buffer nuevo de
+ * flex y vuelve al buffer anterior al terminar (así se pueden anidar: una
+ * función que llama a otra, un for dentro de una función...).
+ */
+double source_eval(const char *source, int is_sub_eval, int *errors)
 {
-    char source[MAX_DEF + 2];
-    snprintf(source, sizeof source, "%s\n", body);
+    size_t len = strlen(source);
+    char *text = malloc(len + 2);
+    if (!text) {
+        if (errors) (*errors)++;
+        return NAN;
+    }
+    memcpy(text, source, len);
+    text[len] = '\n'; /* toda línea debe terminar en salto de línea */
+    text[len + 1] = '\0';
 
     YY_BUFFER_STATE previous = lexer_current_buffer();
-    YY_BUFFER_STATE buffer = yy_scan_string(source);
-    ParserContext ctx = { .last_result = 0, .is_sub_eval = 1, .nlines = 0 };
+    YY_BUFFER_STATE buffer = yy_scan_string(text);
+    ParserContext ctx = { .last_result = 0, .is_sub_eval = is_sub_eval };
     yyparse(&ctx);
     yy_delete_buffer(buffer);
     if (previous) yy_switch_to_buffer(previous);
+    free(text);
+
+    if (errors) *errors += ctx.errors;
     return ctx.last_result;
 }
 
@@ -92,7 +106,7 @@ static double call_user_function(const char *name, const char *def, const ArgLis
     }
 
     depth++;
-    double result = eval_body(body);
+    double result = source_eval(body, 1, NULL);
     depth--;
     if (depth == 0) aborting = 0;
 

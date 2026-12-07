@@ -114,3 +114,10 @@ test "Constantes" {
     _ = try evaluate("radio = 5");
     try expectApprox(2 * std.math.pi * 5, "2 * pi * radio");
 }
+
+test "else if y orden superior dentro de expresiones" {
+    try expectApprox(12, "2 * if (0) {1} else if (1) {6} else {9}");
+    try expectApprox(7, "1 + if (0) {1} else if (0) {2} else {6}");
+    try expectApprox(3, "deriv(sin, 0) + integral(cos, 0, pi / 2) + sum(abs, -1, 0)");
+    try expectApprox(2, "{ deriv(exp, 0) } + 1");
+}

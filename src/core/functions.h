@@ -20,4 +20,12 @@ void function_define_from_text(const char *text);
  */
 double function_call(const char *name, const ArgList *args);
 
+/**
+ * Analiza y ejecuta `source` (una o varias líneas) con un yyparse anidado,
+ * como si se hubiera tecleado. Con is_sub_eval = 1 no se muestran los
+ * resultados. Suma a *errors (si no es NULL) los errores de sintaxis.
+ * @return el último valor calculado.
+ */
+double source_eval(const char *source, int is_sub_eval, int *errors);
+
 #endif

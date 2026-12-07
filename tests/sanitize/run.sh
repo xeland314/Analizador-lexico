@@ -19,6 +19,8 @@ SAN="-fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all 
 "$CC" $SAN -std=c99 -D_DEFAULT_SOURCE -I"$ROOT/src" -I"$OUT" \
     "$OUT/grammar.tab.c" "$OUT/lexer.c" \
     "$ROOT/src/core/functions.c" \
+    "$ROOT/src/core/control.c" \
+    "$ROOT/src/math/calculus/calculus.c" \
     "$ROOT/src/math/operators/operators.c" \
     "$ROOT/src/math/builtins/math_builtins.c" \
     "$ROOT/src/math/base_conversion/base_conv.c" \

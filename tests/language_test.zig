@@ -250,3 +250,209 @@ test "Recursión mutua y profundidad máxima" {
     // Después de abortar la recursión el intérprete sigue funcionando.
     try expectApprox(15, "suma(5)");
 }
+
+// --- else if ---------------------------------------------------------------
+
+test "else if encadenado" {
+    const chain = "if (ei < 0) {-1} else if (ei == 0) {0} else if (ei < 10) {1} else {2}";
+    var buf: [256]u8 = undefined;
+    const cases = [_]struct { value: f64, expected: f64 }{
+        .{ .value = -5, .expected = -1 }, .{ .value = 0, .expected = 0 },
+        .{ .value = 7, .expected = 1 },   .{ .value = 50, .expected = 2 },
+    };
+    for (cases) |c| {
+        const src = try std.fmt.bufPrint(&buf, "ei = {d}\n{s}", .{ c.value, chain });
+        try expectApprox(c.expected, src);
+    }
+    // Sin else final: si ninguna rama se cumple vale 0.
+    try expectApprox(0, "if (0) {1} else if (0) {2}");
+    try expectApprox(2, "if (0) {1} else if (1) {2}");
+    // Solo la rama elegida tiene efectos.
+    _ = try evaluate("eia = 0\neib = 0\neic = 0");
+    _ = try evaluate("if (0) { eia = 1 } else if (1) { eib = 1 } else { eic = 1 }");
+    try expectApprox(0, "eia");
+    try expectApprox(1, "eib");
+    try expectApprox(0, "eic");
+    // Una cadena entera dentro de una rama no elegida no hace nada.
+    _ = try evaluate("if (0) { if (1) { eia = 5 } else if (1) { eia = 6 } }");
+    try expectApprox(0, "eia");
+    const ctx = try h.run("if (0) {1} else if (0) {2} else if (1) {3} else {4}\nif (1) {1} else if (1) {2}\n");
+    try expectEqual(@as(c_int, 0), ctx.skip);
+    try expect(h.approxEq(1, ctx.last_result));
+}
+
+// --- for ---------------------------------------------------------------------
+
+test "for clásico (índice)" {
+    try expectApprox(45, "fs = 0\nfor (fi = 0; fi < 10; fi++) { fs += fi }\nfs");
+    // La variable del bucle sigue existiendo después, con el valor que lo cortó.
+    try expectApprox(10, "fi");
+    try expectApprox(20, "fs = 0\nfor (fi = 0; fi <= 8; fi += 2) { fs += fi }\nfs");
+    try expectApprox(6, "fs = 0\nfor (fi = 3; fi > 0; fi--) { fs += fi }\nfs");
+    // Cero iteraciones: el cuerpo no se ejecuta; init y condición sí.
+    try expectApprox(10, "fs = 99\nfor (fi = 10; fi < 5; fi++) { fs = 0 }\nfi");
+    try expectApprox(99, "fs");
+    // Partes vacías de la cabecera.
+    try expectApprox(3, "fi = 0\nfor (; fi < 3; ) { fi++ }\nfi");
+    // Mayúsculas y cuerpo en varias líneas.
+    try expectApprox(6, "fs = 0\nFOR (fi = 1; fi <= 3; fi++) {\n  fs += fi\n\n}\nfs");
+    // El valor de un for es el de la última vuelta de su cuerpo.
+    try expectApprox(30, "{ for (fi = 1; fi <= 3; fi++) { fi * 10 } }");
+    try expectApprox(0, "{ for (fi = 1; fi < 0; fi++) { 5 } }");
+}
+
+test "for por elementos" {
+    try expectApprox(14, "es = 0\nfor (ex in [1, 4, 9]) { es += ex }\nes");
+    try expectApprox(9, "ex");
+    // Los elementos son expresiones cualesquiera.
+    _ = try evaluate("edoble(x) => 2 * x");
+    try expectApprox(16, "es = 0\nfor (ex in [2^3, sqrt(16), edoble(2), (1 + 1) * 0]) { es += ex }\nes");
+    try expectApprox(1, "es = 0\nfor (ex In [ max_a ]) { es += 1 }\nes");
+    // Lista vacía: cero iteraciones y la variable no cambia.
+    try expectApprox(5, "ex = 5\nfor (ex in []) { ex = 100 }\nex");
+    try expectApprox(5, "for (ex in [ ]) { ex = 100 }\nex");
+}
+
+test "for anidados, en bloques y en funciones" {
+    try expectApprox(12, "fn_c = 0\nfor (fa = 0; fa < 3; fa++) { for (fb in [1, 2, 3, 4]) { fn_c++ } }\nfn_c");
+    try expectApprox(10, "fn_c = 0\nfor (fa = 0; fa < 4; fa++) { for (fb = 0; fb <= fa; fb++) { fn_c++ } }\nfn_c");
+    // Dentro de un bloque, rodeado de otras sentencias.
+    try expectApprox(6, "{ fn_t = 0; for (fa in [1, 2, 3]) { fn_t += fa }; fn_t }");
+    // En el cuerpo de una función.
+    _ = try evaluate("triang(n) => { fn_t = 0; for (fq = 1; fq <= n; fq++) { fn_t += fq }; fn_t }");
+    try expectApprox(55, "triang(10)");
+    try expectApprox(5050, "triang(100)");
+    // Un for que llama a una función que a su vez tiene un for.
+    try expectApprox(1 + 3 + 6 + 10, "fn_s = 0\nfor (fa in [1, 2, 3, 4]) { fn_s += triang(fa) }\nfn_s");
+    // print y otros comandos dentro del cuerpo.
+    try expectApprox(2, "for (fa = 0; fa < 3; fa++) { print(fa) }\nfa - 1");
+}
+
+test "for respeta las ramas no elegidas" {
+    _ = try evaluate("sk = 0");
+    _ = try evaluate("if (0) { for (ski = 0; ski < 5; ski++) { sk++ } }");
+    _ = try evaluate("if (1) { 0 } else { for (ski in [1, 2]) { sk++ } }");
+    _ = try evaluate("if (0) {1} else if (0) { for (ski in [1]) { sk++ } }");
+    try expectApprox(0, "sk");
+    try expectApprox(0, "ski"); // ni siquiera la inicialización
+    _ = try evaluate("if (1) { for (ski = 0; ski < 5; ski++) { sk++ } }");
+    try expectApprox(5, "sk");
+}
+
+test "for: recursión con bucles" {
+    // Cada llamada recorre dos elementos y se llama a sí misma en cada uno:
+    // T(n) = 1 + 2 T(n - 1), T(0) = 1  ->  T(3) = 15 llamadas.
+    _ = try evaluate("rc = 0");
+    _ = try evaluate("rh(n) => { rc += 1; for (rj in [1, 2]) { n > 0 ? rh(n - 1) : 0 }; 0 }");
+    _ = try evaluate("rh(3)");
+    try expectApprox(15, "rc");
+    // La recursión infinita dentro de un bucle sigue limitada.
+    _ = try evaluate("rinf(n) => { for (rj in [1]) { rinf(n) }; 0 }");
+    _ = try evaluate("rinf(1)");
+    try expectApprox(4, "2 + 2");
+}
+
+test "for: límite de iteraciones y errores" {
+    // Un bucle infinito se detiene en 1e6 vueltas y el intérprete sigue.
+    try expectApprox(7, "for (;;) { }\n7");
+    // El límite cuenta las vueltas de los for anidados: el externo también para.
+    try expectApprox(0, "for (lo = 0; lo < 1000; lo++) { for (;;) { } }\nlo");
+    // Un error de sintaxis en el cuerpo para el bucle en la primera vuelta.
+    try expectApprox(1, "be = 0\nfor (bi = 0; bi < 5; bi++) { be += 1; 1 + }\nbe");
+    // Cabeceras inválidas, falta de '{' y for sin cerrar no cuelgan el parser.
+    try expectApprox(5, "for (bi = 0; bi < 3) { 1 }\n5");
+    try expectApprox(5, "for (bi) { 1 }\n5");
+    try expectApprox(5, "for (bi in 1, 2) { 1 }\n5");
+    try expectApprox(5, "for (bi in [1, , 2]) { 1 }\n5");
+    try expectApprox(5, "for (bi = 0; bi < 3; bi++) bi\n5");
+    try expectApprox(5, "for (bi = 0; bi < ; bi++) { 1 }\n5");
+    _ = h.run("for (bi = 0; bi < 3; bi++) { 1\n") catch {};
+    _ = h.run("for (bi = 0; bi < 3") catch {};
+    try expectApprox(5, "5");
+}
+
+// --- cargar ------------------------------------------------------------------
+
+test "cargar(\"archivo\")" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const allocator = std.testing.allocator;
+    const dir = try tmp.dir.realpathAlloc(allocator, ".");
+    defer allocator.free(dir);
+    var buf: [1024]u8 = undefined;
+
+    try tmp.dir.writeFile(.{ .sub_path = "defs.txt", .data = "cg_cubo(x) => x^3\ncg_v = cg_cubo(2)\n1 + \ncg_w = 4" });
+    _ = try evaluate(try std.fmt.bufPrint(&buf, "cargar(\"{s}/defs.txt\")", .{dir}));
+    try expectApprox(8, "cg_v");
+    try expectApprox(27, "cg_cubo(3)");
+    // Un error dentro del archivo descarta solo esa línea.
+    try expectApprox(4, "cg_w");
+
+    // Archivo inexistente: mensaje y se sigue.
+    try expectApprox(3, "cargar(\"/no/existe/archivo.txt\")\n3");
+    try expectApprox(3, "cargar(\"\")\n3");
+
+    // Un archivo que se carga a sí mismo: la carga anidada se rechaza.
+    var content: [1024]u8 = undefined;
+    const rec = try std.fmt.bufPrint(&content, "cargar(\"{s}/rec.txt\")\ncg_n += 1\n", .{dir});
+    try tmp.dir.writeFile(.{ .sub_path = "rec.txt", .data = rec });
+    _ = try evaluate("cg_n = 0");
+    _ = try evaluate(try std.fmt.bufPrint(&buf, "cargar(\"{s}/rec.txt\")", .{dir}));
+    try expectApprox(1, "cg_n");
+
+    // Dentro de una rama no elegida no se carga.
+    _ = try evaluate(try std.fmt.bufPrint(&buf, "if (0) {{ cargar(\"{s}/rec.txt\") }}", .{dir}));
+    try expectApprox(1, "cg_n");
+    // Un archivo con un for de varias líneas.
+    try tmp.dir.writeFile(.{ .sub_path = "bucle.txt", .data = "cg_s = 0\nfor (cg_i in [1, 2, 3]) {\n  cg_s += cg_i\n}\n" });
+    _ = try evaluate(try std.fmt.bufPrint(&buf, "cargar(\"{s}/bucle.txt\")", .{dir}));
+    try expectApprox(6, "cg_s");
+}
+
+// --- Funciones de orden superior ---------------------------------------------
+
+test "deriv, integral y sum" {
+    try expectApprox(1, "deriv(sin, 0)");
+    try expectApprox(0, "deriv(cos, 0)");
+    _ = try evaluate("ho_sq(x) => x^2");
+    try expectApprox(6, "deriv(ho_sq, 3)");
+    try expectApprox(5, "2 * deriv(ho_sq, 1) + 1");
+    try expectApprox(2, "integral(sin, 0, pi)");
+    try expectApprox(9, "integral(ho_sq, 0, 3)");
+    try expectApprox(-9, "integral(ho_sq, 3, 0)");
+    try expectApprox(0, "integral(ho_sq, 2, 2)");
+    try expectApprox(std.math.e - 1, "integral(exp, 0, 1)");
+    try expectApprox(385, "sum(ho_sq, 1, 10)");
+    try expectApprox(385, "SUM(ho_sq, 0.5, 10.5)"); // enteros dentro de [a, b]
+    try expectApprox(0, "sum(ho_sq, 5, 1)"); // rango vacío
+    // Nombre de una variable o de nada, o número de argumentos incorrecto: NaN.
+    try expect(std.math.isNan(try evaluate("deriv(no_existe, 1)")));
+    try expect(std.math.isNan(try evaluate("deriv(atan2, 1)")));
+    try expect(std.math.isNan(try evaluate("deriv(sin, 1, 2)")));
+    try expect(std.math.isNan(try evaluate("integral(sin, 1)")));
+    try expect(std.math.isNan(try evaluate("sum(ho_sq, 0, 1e9)")));
+    // Funciones con puntos sin valor no cuelgan la integral.
+    _ = try evaluate("integral(log, 0, 1)");
+    _ = try evaluate("integral(ho_sq, 0, 1/0)");
+    // `sum` sin una función como primer argumento sigue siendo un identificador.
+    try expectApprox(3, "sum = 3\nsum");
+}
+
+test "Orden superior en ramas no elegidas" {
+    _ = try evaluate("ho_n = 0");
+    _ = try evaluate("ho_efecto(x) => { ho_n += 1; x }");
+    _ = try evaluate("if (0) { sum(ho_efecto, 1, 5) + deriv(ho_efecto, 1) }");
+    _ = try evaluate("if (0) { plot(ho_efecto, 0, 1) }");
+    try expectApprox(0, "ho_n");
+    try expectApprox(15, "sum(ho_efecto, 1, 5)");
+    try expectApprox(5, "ho_n");
+}
+
+test "plot" {
+    // Solo se comprueba que dibuja sin errores (la salida va a /dev/null).
+    const ctx = try h.run("plot(sin, -pi, pi)\nplot(sqrt, -1, 1)\nplot(abs, 2, 2)\nplot(log, -2, -1)\nplot(cos, 1, 0)\nplot(nada, 0, 1)\nplot(sin, 0)\n");
+    try expectEqual(@as(c_int, 0), ctx.errors);
+    _ = try evaluate("pl_c(x) => 3");
+    try expectApprox(5, "plot(pl_c, 0, 1)\n5");
+    try expectApprox(5, "for (pl_i in [1, 2]) { plot(sin, 0, pl_i) }\n5");
+}

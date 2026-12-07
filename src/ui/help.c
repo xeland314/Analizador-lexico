@@ -49,11 +49,26 @@ static void operadoresYAsignaciones(void)
     printf("\t%sVariables:%s x = 10, y = b\"1010\"\n", NAZUL, NORMAL);
 }
 
+static void controlYCalculo(void)
+{
+    printf("%sControl de flujo:%s\n", CCELESTE, NORMAL);
+    printf("\t%sif / else if:%s if (x < 0) {-1} else if (x == 0) {0} else {1}\n", NAZUL, NORMAL);
+    printf("\t%sfor (índice):%s for (i = 0; i < 10; i++) { print(i) }\n", NAZUL, NORMAL);
+    printf("\t%sfor (lista):%s for (x in [1, 4, 9]) { s += x }\n", NAZUL, NORMAL);
+    printf("\t  El cuerpo puede ocupar varias líneas; la variable conserva su último\n");
+    printf("\t  valor. Límite: 1 000 000 vueltas (contando los for anidados).\n");
+    printf("%sCálculo (f = nombre de una función de una variable):%s\n", CCELESTE, NORMAL);
+    printf("\t%sderiv(f, x)%s: derivada | %sintegral(f, a, b)%s: integral definida\n", NVERDE, NORMAL, NVERDE, NORMAL);
+    printf("\t%ssum(f, a, b)%s: f(a) + ... + f(b) | %splot(f, a, b)%s: gráfica ASCII\n", NVERDE, NORMAL, NVERDE, NORMAL);
+    printf("\t%sEjemplo:%s cuad(x) => x^2   integral(cuad, 0, 3)   plot(sin, -pi, pi)\n", NAMARILLO, NORMAL);
+}
+
 static void comandosEspeciales(void)
 {
     printf("%sComandos y Conversiones:%s\n", CCELESTE, NORMAL);
     printf("\t%sexit%s: Salir | %stabla_de_valores%s: Ver variables | %sprintline()%s: Línea divisoria\n", NAMARILLO, NORMAL, NAMARILLO, NORMAL, NAMARILLO, NORMAL);
     printf("\t%sconvertir(n)%s: Muestra 'n' en todas las bases.\n", NAMARILLO, NORMAL);
+    printf("\t%scargar(\"archivo.txt\")%s: Ejecuta un archivo como si se tecleara.\n", NAMARILLO, NORMAL);
     printf("\t%sTeclado:%s ← → mover, ↑ ↓ historial (~/.calc_history), Tab completar, Ctrl-C cancelar línea, Ctrl-D salir\n", NAMARILLO, NORMAL);
     printf("\t%sBIN(n), HEX(n), ROM(n), ...%s: Convierte 'n' a la base indicada.\n", NAMARILLO, NORMAL);
 }
@@ -80,6 +95,8 @@ void show_help(void)
     funcionesMatematicas();
     print_separator();
     operadoresYAsignaciones();
+    print_separator();
+    controlYCalculo();
     print_separator();
     comandosEspeciales();
     print_separator();
