@@ -457,7 +457,7 @@ literalB = 1.0296
 
 ## Changelog
 
-### Sin publicar
+### v3.3.1 — Ayuda por temas
 
 - Ayuda interna por temas: `help` muestra un resumen con ejemplos y `help <tema>` el detalle (bases, romanos, operadores, funciones, control, cálculo, comandos, teclado, novedades). Corrige datos desactualizados (rango numérico, notas antiguas) y alinea el texto en 80 columnas.
 
