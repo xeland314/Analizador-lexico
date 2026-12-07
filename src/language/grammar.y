@@ -151,6 +151,7 @@ LineBody
 Command
     :   TABLE                   { $$ = 0; if (!ctx->skip) symbol_print_table(); }
     |   HELP                    { $$ = 0; if (!ctx->skip) show_help(); }
+    |   HELP ID                 { $$ = 0; if (!ctx->skip) show_help_topic($2); free($2); }
     |   PRINTLINE '(' ')'       { $$ = 0; if (!ctx->skip) print_separator(); }
     |   PRINT '(' Expr ')'      { $$ = $3; if (!ctx->skip) print_value(ctx, $3); }
     |   CONV '(' Expr ')'       { $$ = 0; if (!ctx->skip) print_conversion($1, $3); }

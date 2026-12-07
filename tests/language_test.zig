@@ -89,6 +89,24 @@ test "Comandos" {
     try expectApprox(1, "1\nregistro_de_valores");
 }
 
+extern fn show_help_topic(topic: [*:0]const u8) c_int;
+extern fn help_topic_name(i: usize) ?[*:0]const u8;
+
+test "Ayuda por temas" {
+    // `help` y `help <tema>` son comandos válidos que no alteran el resultado.
+    const ctx = try h.run("1\nhelp\nhelp bases\ninfo control\nhelp nada\nhelp todo\n2\n");
+    try expect(h.approxEq(2, ctx.last_result));
+    try expectEqual(@as(c_int, 0), ctx.errors);
+    // Todos los temas existen, y basta un prefijo sin distinguir mayúsculas.
+    var i: usize = 0;
+    while (help_topic_name(i)) |name| : (i += 1) try expectEqual(@as(c_int, 1), show_help_topic(name));
+    try expect(i >= 9);
+    try expectEqual(@as(c_int, 1), show_help_topic("OP"));
+    try expectEqual(@as(c_int, 1), show_help_topic("todo"));
+    try expectEqual(@as(c_int, 0), show_help_topic("nada"));
+    try expectEqual(@as(c_int, 0), show_help_topic(""));
+}
+
 test "Conversiones: un solo token CONV para todas las bases" {
     const commands = [_][]const u8{
         "bin(10)", "trn(10)", "ctn(10)", "ptl(10)",  "qui(10)",     "snr(10)",

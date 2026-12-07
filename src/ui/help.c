@@ -1,107 +1,241 @@
+/*
+ * Ayuda interna de la calculadora.
+ *
+ * `help` (o `info`) muestra un resumen con ejemplos y la lista de temas;
+ * `help <tema>` muestra el detalle de uno (basta un prefijo: `help op`) y
+ * `help todo` todos seguidos. Cada línea cabe en 80 columnas.
+ */
 #include <stdio.h>
+#include <string.h>
+#include <strings.h>
 #include "ui/help.h"
 #include "ui/colors.h"
+
+#define TITULO(t)         printf("%s%s%s\n", CCELESTE, t, NORMAL)
+#define ITEM(k, fmt, ...) do { clave(k); printf(fmt "\n", ##__VA_ARGS__); } while (0)
+#define EJ(fmt, ...)      printf("    %s" fmt "%s\n", VERDE, ##__VA_ARGS__, NORMAL)
+#define NOTA(fmt, ...)    printf("  " fmt "\n", ##__VA_ARGS__)
 
 void print_separator(void)
 {
     printf("%s---------------------------------------------------------------------------%s\n", HCELESTE, NORMAL);
 }
 
-static void capacidadMaxima(void)
+/* Escribe la clave de un ITEM en una columna de 18 caracteres visibles
+   (printf("%-18s") contaría bytes y desalinearía º, ←, ↑...). */
+static void clave(const char *k)
 {
-    printf("%sCapacidad máxima de la calculadora:%s\n", CCELESTE, NORMAL);
-    printf("\tRANGO NUMÉRICO: %s[ 2^63 , -2^63 ]%s\n", NMORADO, NORMAL);
-    printf("\tRANGO ROMANO: %s[ -(2^53 - 1) , 2^53 - 1 ] (±9 007 199 254 740 991)%s\n", NMORADO, NORMAL);
-    printf("\t(Desde 4000: cada '_' apilado encima de una letra la multiplica por 1 000)\n");
+    int cols = 0;
+    for (const char *p = k; *p; p++)
+        if (((unsigned char)*p & 0xC0) != 0x80) cols++;
+    printf("  %s%s%s%*s ", NAMARILLO, k, NORMAL, cols < 18 ? 18 - cols : 0, "");
 }
 
-static void sistemasNumericos(void)
+/* --- Temas ---------------------------------------------------------------- */
+
+static void tema_bases(void)
 {
-    printf("%sSistemas numéricos soportados (Acotar entre comillas):%s\n", CCELESTE, NORMAL);
-    printf("\t%sBIN%s: b\"[0-1]\"   | %sTRN%s: t\"[0-2]\"   | %sCTN%s: c\"[0-3]\"\n", NROJO, NORMAL, NROJO, NORMAL, NROJO, NORMAL);
-    printf("\t%sQUI%s: q\"[0-4]\"   | %sSNR%s: x\"[0-5]\"   | %sHEP%s: s\"[0-6]\"\n", NROJO, NORMAL, NROJO, NORMAL, NROJO, NORMAL);
-    printf("\t%sOCT%s: o\"[0-7]\"   | %sNNR%s: n\"[0-8]\"   | %sDEC%s: [0-9]\n", NROJO, NORMAL, NROJO, NORMAL, NROJO, NORMAL);
-    printf("\t%sHEX%s: h\"[0-9a-f]\"| %sROM%s: r\"[i-y]\"\n", NROJO, NORMAL, NROJO, NORMAL);
-    printf("\t%sEjemplo:%s b\"111.11\", H\"FF\", r\"mmmCCXIV\"\n", NAMARILLO, NORMAL);
+    TITULO("Números y bases");
+    NOTA("Decimales: 12, -3.5, 6.02e23. Constantes: pi, euler.");
+    NOTA("Otras bases: prefijo + dígitos entre comillas (admiten parte decimal):");
+    ITEM("b\"101.1\"", "binario (2)        t\"212\"   ternario (3)");
+    ITEM("c\"321\"", "cuaternario (4)    q\"44\"    quinario (5), también p\"44\"");
+    ITEM("x\"55\"", "senario (6)        s\"66\"    heptal (7)");
+    ITEM("o\"777\"", "octal (8)          n\"88\"    nonario (9)");
+    ITEM("h\"ff\"", "hexadecimal (16)   r\"XIV\"   romano (ver help romanos)");
+    NOTA("Prefijo y dígitos no distinguen mayúsculas: H\"FF\" = h\"ff\".");
+    TITULO("Conversiones (muestran el valor en otra base)");
+    ITEM("convertir(n)", "en todas las bases (también convert, cambio_de_base)");
+    ITEM("bin(n)  hex(n) ...", "en una base: bin, trn, ctn, qui/ptl, snr, hep/hpt,");
+    NOTA("                     oct, nnr, dec, hex/hxl y rom");
+    NOTA("La parte entera debe cumplir |n| < 2^64.");
+    EJ("b\"1011\" + h\"FF\"        hex(255)        bin(2.5)");
 }
 
-static void funcionesMatematicas(void)
+static void tema_romanos(void)
 {
-    printf("%sFunciones Matemáticas:%s\n", CCELESTE, NORMAL);
-    printf("\t%sTrigonométricas:%s sen/sin, cos, tan, sec, csc, ctg\n", NVERDE, NORMAL);
-    printf("\t%sInversas:%s asen/asin, acos, atan, atan2(y,x)\n", NVERDE, NORMAL);
-    printf("\t%sHiperbólicas:%s senh/sinh, cosh, tanh, asenh, acosh, atanh\n", NVERDE, NORMAL);
-    printf("\t%sLog/Exp:%s log/ln, log10, log2, exp\n", NVERDE, NORMAL);
-    printf("\t%sOtras:%s sqrt, cbrt, abs, gamma, hypot(x,y), !\n", NVERDE, NORMAL);
-    printf("\t%sNota:%s Ahora evaluadas como identificadores: %ssin(x)%s en lugar de\n", NVERDE, NORMAL, NAMARILLO, NORMAL);
-    printf("\t      palabras reservadas. Case-insensitive: %sSIN(x)%s = %ssin(x)%s\n", NAMARILLO, NORMAL, NAMARILLO, NORMAL);
+    TITULO("Números romanos");
+    NOTA("Literales: r\"XIV\", r\"mmxxvi\". Conversión: rom(n).");
+    NOTA("Desde 4000, rom(n) usa el vínculo: cada raya '_' apilada encima de");
+    NOTA("una letra la multiplica por 1000 (dos rayas: por un millón...).");
+    NOTA("Rango de rom(n): |n| <= 2^53 - 1 = 9 007 199 254 740 991 (por encima");
+    NOTA("un double ya no distingue enteros consecutivos).");
+    NOTA("Los literales r\"...\" amplían el alfabeto hasta 399 999 999:");
+    NOTA("  N=5 000  O=10 000  P=50 000  Q=100 000  R=500 000");
+    NOTA("  S=1 000 000  T=5 000 000  U=10^7  W=5*10^7  Y=10^8");
+    EJ("rom(4500)       rom(2026)       r\"MMXXVI\" + 1");
 }
 
-static void operadoresYAsignaciones(void)
+static void tema_operadores(void)
 {
-    printf("%sOperadores y Variables:%s\n", CCELESTE, NORMAL);
-    printf("\t%sBásicos:%s +, -, *, /, %%, ^, !, |, (), ? :\n", NAZUL, NORMAL);
-    printf("\t%sFunciones Inline:%s f(x) => {x^2}  (Usar => o ->)\n", NAZUL, NORMAL);
-    printf("\t%sComparación:%s ==, !=, <, <=, >, >=\n", NAZUL, NORMAL);
-    printf("\t%sLógicos:%s &&, ||, !, XOR, NOR\n", NAZUL, NORMAL);
-    printf("\t%sAsignación:%s = , += , -= , *= , /=\n", NAZUL, NORMAL);
-    printf("\t%sInc/Dec:%s ++var, --var, var++, var--\n", NAZUL, NORMAL);
-    printf("\t%sVariables:%s x = 10, y = b\"1010\"\n", NAZUL, NORMAL);
+    TITULO("Operadores (de menor a mayor precedencia)");
+    ITEM("c ? a : b", "condicional en línea");
+    ITEM("||  nor", "o lógico, no-o");
+    ITEM("xor", "o exclusivo");
+    ITEM("&&", "y lógico");
+    ITEM("==  !=", "igual, distinto");
+    ITEM("<  <=  >  >=", "comparación");
+    ITEM("+  -", "suma, resta");
+    ITEM("*  /  %", "producto, cociente, resto");
+    ITEM("-x  +x  !x", "signo y negación lógica");
+    ITEM("^", "potencia (asocia a la derecha: 2^3^2 = 2^9)");
+    ITEM("x!  90º", "factorial (gamma) y grados (º, ° o deg)");
+    ITEM("( ) [ ] |x|", "agrupación y valor absoluto");
+    TITULO("Variables");
+    ITEM("x = 10", "asignación; también +=  -=  *=  /=");
+    ITEM("x++  ++x", "incremento (x-- y --x: decremento)");
+    NOTA("Una variable sin asignar vale 0. Comentarios: # texto #");
+    EJ("r = 2   area = pi * r^2   5!   |-3|   sin(90º)");
 }
 
-static void controlYCalculo(void)
+static void tema_funciones(void)
 {
-    printf("%sControl de flujo:%s\n", CCELESTE, NORMAL);
-    printf("\t%sif / else if:%s if (x < 0) {-1} else if (x == 0) {0} else {1}\n", NAZUL, NORMAL);
-    printf("\t%sfor (índice):%s for (i = 0; i < 10; i++) { print(i) }\n", NAZUL, NORMAL);
-    printf("\t%sfor (lista):%s for (x in [1, 4, 9]) { s += x }\n", NAZUL, NORMAL);
-    printf("\t  El cuerpo puede ocupar varias líneas; la variable conserva su último\n");
-    printf("\t  valor. Límite: 1 000 000 vueltas (contando los for anidados).\n");
-    printf("%sCálculo (f = nombre de una función de una variable):%s\n", CCELESTE, NORMAL);
-    printf("\t%sderiv(f, x)%s: derivada | %sintegral(f, a, b)%s: integral definida\n", NVERDE, NORMAL, NVERDE, NORMAL);
-    printf("\t%ssum(f, a, b)%s: f(a) + ... + f(b) | %splot(f, a, b)%s: gráfica ASCII\n", NVERDE, NORMAL, NVERDE, NORMAL);
-    printf("\t%sEjemplo:%s cuad(x) => x^2   integral(cuad, 0, 3)   plot(sin, -pi, pi)\n", NAMARILLO, NORMAL);
+    TITULO("Funciones predefinidas (sin distinguir mayúsculas)");
+    ITEM("Trigonométricas", "sin/sen, cos, tan, sec, csc/cosec, ctg/cot/cotan");
+    ITEM("Inversas", "asin/asen, acos, atan, atan2(y, x)  (y arcsen...)");
+    ITEM("Hiperbólicas", "sinh/senh, cosh, tanh, asinh/asenh, acosh, atanh");
+    ITEM("Log y exp", "log/ln, log10, log2, exp");
+    ITEM("Otras", "sqrt, cbrt, abs, gamma, hypot(x, y)");
+    NOTA("Los ángulos van en radianes; con º, ° o deg se pasan de grados.");
+    TITULO("Funciones de usuario");
+    ITEM("f(x) => cuerpo", "define f (también con ->). Varios parámetros:");
+    NOTA("                     g(x, y) => x^2 + y^2. Se pueden redefinir y ser");
+    NOTA("                     recursivas (hasta 128 llamadas anidadas).");
+    EJ("cuad(x) => x^2      cuad(7)");
+    EJ("fact(n) => n <= 1 ? 1 : n * fact(n - 1)      fact(10)");
 }
 
-static void comandosEspeciales(void)
+static void tema_control(void)
 {
-    printf("%sComandos y Conversiones:%s\n", CCELESTE, NORMAL);
-    printf("\t%sexit%s: Salir | %stabla_de_valores%s: Ver variables | %sprintline()%s: Línea divisoria\n", NAMARILLO, NORMAL, NAMARILLO, NORMAL, NAMARILLO, NORMAL);
-    printf("\t%sconvertir(n)%s: Muestra 'n' en todas las bases.\n", NAMARILLO, NORMAL);
-    printf("\t%scargar(\"archivo.txt\")%s: Ejecuta un archivo como si se tecleara.\n", NAMARILLO, NORMAL);
-    printf("\t%sTeclado:%s ← → mover, ↑ ↓ historial (~/.calc_history), Tab completar, Ctrl-C cancelar línea, Ctrl-D salir\n", NAMARILLO, NORMAL);
-    printf("\t%sBIN(n), HEX(n), ROM(n), ...%s: Convierte 'n' a la base indicada.\n", NAMARILLO, NORMAL);
+    TITULO("Bloques y condicionales");
+    ITEM("{ a; b }", "bloque: vale su última expresión (';' o salto de línea)");
+    ITEM("if / else", "if (x < 0) { -1 } else if (x == 0) { 0 } else { 1 }");
+    NOTA("Solo se ejecuta la rama elegida; un if también es una expresión.");
+    TITULO("Bucles");
+    ITEM("for (índice)", "for (i = 1; i <= 10; i++) { print(i) }");
+    ITEM("for (lista)", "for (x in [1, 4, 9]) { s += sqrt(x) }");
+    NOTA("El cuerpo puede ocupar varias líneas. Un for no muestra resultado:");
+    NOTA("use print(...). La variable conserva su último valor.");
+    NOTA("Límite: 1 000 000 vueltas en total (contando los for anidados).");
+    EJ("s = 0   for (i = 1; i <= 100; i++) { s += i }   s");
 }
 
-static void novedades(void)
+static void tema_calculo(void)
 {
-    printf("%sNovedades - v3.3:%s\n", CCELESTE, NORMAL);
-    printf("\t%sBucles:%s for (i = 0; i < 5; i++) { ... } y for (x in [1, 4, 9]) { ... }\n", NVERDE, NORMAL);
-    printf("\t%sCondicionales:%s if (a) { ... } else if (b) { ... } else { ... }\n", NVERDE, NORMAL);
-    printf("\t%sCálculo:%s deriv(f, x), integral(f, a, b), sum(f, a, b), plot(f, a, b)\n", NVERDE, NORMAL);
-    printf("\t%sArchivos:%s cargar(\"funciones.txt\")\n", NVERDE, NORMAL);
-    printf("\t%sConsola:%s Tab autocompleta, colores, historial en ~/.calc_history\n", NVERDE, NORMAL);
-    printf("\t  y errores en español que señalan la columna con ^.\n");
+    TITULO("Cálculo (f = nombre de una función de una variable)");
+    ITEM("deriv(f, x)", "derivada en x (diferencias centrales)");
+    ITEM("integral(f, a, b)", "integral definida (Simpson adaptativo)");
+    ITEM("sum(f, a, b)", "f(a) + f(a+1) + ... + f(b)");
+    ITEM("plot(f, a, b)", "gráfica ASCII en [a, b] con mínimo y máximo");
+    NOTA("f puede ser predefinida (sin, exp...) o de usuario.");
+    EJ("deriv(sin, 0)     integral(sin, 0, pi)     plot(cos, -pi, pi)");
+    EJ("cuad(x) => x^2    sum(cuad, 1, 10)");
 }
+
+static void tema_comandos(void)
+{
+    TITULO("Comandos");
+    ITEM("print(expr)", "muestra un valor (útil dentro de for y funciones)");
+    ITEM("printline()", "línea divisoria");
+    ITEM("tabla_de_valores", "lista las variables (o registro_de_valores)");
+    ITEM("cargar(\"archivo\")", "ejecuta un archivo como si se tecleara");
+    ITEM("help [tema]", "esta ayuda (también info)");
+    ITEM("exit", "salir (también close, end o Ctrl-D)");
+    NOTA("También se puede ejecutar un archivo entero: calculadora < archivo");
+}
+
+static void tema_teclado(void)
+{
+    TITULO("Teclado (en una terminal)");
+    ITEM("← →  Ctrl-B/F", "mover el cursor (Ctrl/Alt + flecha: por palabras)");
+    ITEM("↑ ↓  Ctrl-P/N", "historial, guardado en ~/.calc_history");
+    ITEM("Inicio  Fin", "ir al inicio o al final (Ctrl-A / Ctrl-E)");
+    ITEM("Tab", "autocompletar; con varias opciones, otro Tab las lista");
+    ITEM("Ctrl-U  Ctrl-K", "borrar hasta el inicio / hasta el final");
+    ITEM("Ctrl-W", "borrar la palabra anterior");
+    ITEM("Ctrl-L", "limpiar la pantalla");
+    ITEM("Ctrl-C  Ctrl-D", "cancelar la línea / salir (con la línea vacía)");
+    NOTA("Variables de entorno: CALC_HISTORY (vacía: sin historial) y");
+    NOTA("NO_COLOR (sin colores al escribir).");
+}
+
+static void tema_novedades(void)
+{
+    TITULO("Novedades de la v3.3");
+    NOTA("- Bucles for (índice y lista) y if / else if / else.");
+    NOTA("- deriv, integral, sum y plot; cargar(\"archivo\").");
+    NOTA("- Tab autocompleta, colores al escribir, historial entre sesiones.");
+    NOTA("- Errores en español que señalan la columna con ^.");
+    NOTA("- Romanos exactos hasta 2^53 - 1 e instalador para Linux.");
+}
+
+static const struct {
+    const char *nombre;
+    const char *descripcion;
+    void (*mostrar)(void);
+} TEMAS[] = {
+    { "bases",      "números en bases 2-16, literales y conversiones", tema_bases },
+    { "romanos",    "números romanos y el vínculo para millares",       tema_romanos },
+    { "operadores", "operadores, precedencia y variables",              tema_operadores },
+    { "funciones",  "funciones predefinidas y de usuario",              tema_funciones },
+    { "control",    "bloques, if / else if y bucles for",               tema_control },
+    { "calculo",    "deriv, integral, sum y plot",                      tema_calculo },
+    { "comandos",   "print, cargar, tabla_de_valores, exit...",         tema_comandos },
+    { "teclado",    "edición de línea, historial y autocompletado",     tema_teclado },
+    { "novedades",  "qué hay de nuevo en esta versión",                 tema_novedades },
+};
+#define NTEMAS (sizeof TEMAS / sizeof *TEMAS)
+
+static void lista_de_temas(void)
+{
+    TITULO("Temas: help <tema>   (help todo: todos seguidos)");
+    for (size_t i = 0; i < NTEMAS; i++)
+        printf("  %s%-11s%s %s\n", NAMARILLO, TEMAS[i].nombre, NORMAL, TEMAS[i].descripcion);
+}
+
+/* --- Puntos de entrada ------------------------------------------------------ */
 
 void show_help(void)
 {
     print_separator();
-    printf("\t\t%sAYUDA - RECONOCEDOR DE EXPRESIONES%s\n", SCELESTE, NORMAL);
+    printf("  %sAYUDA - RECONOCEDOR DE EXPRESIONES MATEMÁTICAS%s\n", SCELESTE, NORMAL);
     print_separator();
-    capacidadMaxima();
+    NOTA("Escriba una expresión y pulse Enter para ver su valor. Ejemplos:");
+    EJ("2 + 3 * 4          x = 5; x^2          sin(30º)");
+    EJ("b\"1011\" + h\"FF\"    rom(4500)           convertir(42)");
+    EJ("f(x) => x^2        f(12)               plot(sin, -3, 3)");
+    EJ("for (i = 1; i <= 3; i++) { print(i) }");
     print_separator();
-    sistemasNumericos();
-    print_separator();
-    funcionesMatematicas();
-    print_separator();
-    operadoresYAsignaciones();
-    print_separator();
-    controlYCalculo();
-    print_separator();
-    comandosEspeciales();
-    print_separator();
-    novedades();
+    lista_de_temas();
     print_separator();
 }
 
+const char *help_topic_name(size_t i)
+{
+    return i < NTEMAS ? TEMAS[i].nombre : NULL;
+}
+
+int show_help_topic(const char *topic)
+{
+    size_t len = strlen(topic);
+    if (strcasecmp(topic, "todo") == 0 || strcasecmp(topic, "all") == 0) {
+        for (size_t i = 0; i < NTEMAS; i++) {
+            print_separator();
+            TEMAS[i].mostrar();
+        }
+        print_separator();
+        return 1;
+    }
+    /* Basta un prefijo: "help op" = "help operadores". */
+    for (size_t i = 0; len > 0 && i < NTEMAS; i++) {
+        if (strncasecmp(topic, TEMAS[i].nombre, len) == 0) {
+            print_separator();
+            TEMAS[i].mostrar();
+            print_separator();
+            return 1;
+        }
+    }
+    printf("%sNo hay ayuda sobre '%s'.%s\n", ROJO, topic, NORMAL);
+    lista_de_temas();
+    return 0;
+}

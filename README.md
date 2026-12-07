@@ -232,7 +232,8 @@ for (x in [1, 4, 9, sqrt(2)]) { print(x^2) }
 | `plot(f, a, b)` | Gráfica ASCII de `f` en [a, b] |
 | `printline()` | Línea divisoria |
 | `tabla_de_valores` | Lista las variables |
-| `help` / `info` | Ayuda |
+| `help` / `info` | Resumen con ejemplos y lista de temas |
+| `help <tema>` | Ayuda de un tema: `bases`, `romanos`, `operadores`, `funciones`, `control`, `calculo`, `comandos`, `teclado`, `novedades` (basta un prefijo: `help op`); `help todo` los muestra todos |
 | `exit` / `close` / `end` | Termina (también `Ctrl-D`) |
 
 Los comentarios van entre almohadillas: `# esto es un comentario #`, en cualquier parte de una línea. Si una línea tiene un error, se informa y se continúa con la siguiente.
@@ -455,6 +456,10 @@ literalB = 1.0296
 ---
 
 ## Changelog
+
+### Sin publicar
+
+- Ayuda interna por temas: `help` muestra un resumen con ejemplos y `help <tema>` el detalle (bases, romanos, operadores, funciones, control, cálculo, comandos, teclado, novedades). Corrige datos desactualizados (rango numérico, notas antiguas) y alinea el texto en 80 columnas.
 
 ### v3.3 — Bucles, cálculo, consola e instalador
 
