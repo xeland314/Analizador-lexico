@@ -24,7 +24,10 @@ size_t line_editor_read(char *buf, size_t max);
 #define CONV_TO(b)       do { lval->base = (b); return TK_CONV; } while (0)
 
 /*
- * Captura de un for completo: "for (cabecera) { cuerpo }". El cuerpo se
+ * Captura de textos que pueden ocupar varias líneas: un for completo o una
+ * definición de función cuyas llaves siguen abiertas al acabar la línea.
+ *
+ * for: "for (cabecera) { cuerpo }". El cuerpo se
  * ejecuta varias veces, así que no se puede evaluar al reducir: se guarda el
  * texto y src/core/control.c lo vuelve a analizar en cada vuelta. Se cuenta
  * la profundidad de paréntesis (cabecera) y de llaves (cuerpo), de modo que
@@ -35,43 +38,68 @@ static struct {
     size_t len, cap;
     int    parens, braces;
     enum { LOOP_HEADER, LOOP_BEFORE_BODY, LOOP_BODY } stage;
-} loop;
+} capture;
 
-static void loop_append(const char *s, size_t n)
+static void capture_append(const char *s, size_t n)
 {
-    if (!loop.text) return; /* sin memoria: se sigue consumiendo el for */
-    if (loop.len + n + 1 > loop.cap) {
-        size_t cap = (loop.len + n + 1) * 2;
-        char *grown = realloc(loop.text, cap);
+    if (!capture.text) return; /* sin memoria: se sigue consumiendo el for */
+    if (capture.len + n + 1 > capture.cap) {
+        size_t cap = (capture.len + n + 1) * 2;
+        char *grown = realloc(capture.text, cap);
         if (!grown) {
-            free(loop.text);
-            loop.text = NULL;
+            free(capture.text);
+            capture.text = NULL;
             return;
         }
-        loop.text = grown;
-        loop.cap = cap;
+        capture.text = grown;
+        capture.cap = cap;
     }
-    memcpy(loop.text + loop.len, s, n);
-    loop.len += n;
-    loop.text[loop.len] = '\0';
+    memcpy(capture.text + capture.len, s, n);
+    capture.len += n;
+    capture.text[capture.len] = '\0';
 }
 
-static void loop_begin(const char *s, size_t n)
+static void capture_begin(const char *s, size_t n)
 {
-    loop.cap = 128;
-    loop.len = 0;
-    loop.text = malloc(loop.cap);
-    if (loop.text) loop.text[0] = '\0';
-    loop.parens = 1;
-    loop.braces = 0;
-    loop.stage = LOOP_HEADER;
-    loop_append(s, n);
+    capture.cap = 128;
+    capture.len = 0;
+    capture.text = malloc(capture.cap);
+    if (capture.text) capture.text[0] = '\0';
+    capture.parens = 1; /* el '(' de "for (" */
+    capture.braces = 0;
+    capture.stage = LOOP_HEADER;
+    capture_append(s, n);
 }
 
-static void loop_discard(void)
+/* Cede el texto capturado a quien llama (NULL si faltó memoria). */
+static char *capture_take(void)
 {
-    free(loop.text);
-    loop.text = NULL;
+    char *text = capture.text;
+    capture.text = NULL;
+    return text;
+}
+
+static void capture_discard(void)
+{
+    free(capture.text);
+    capture.text = NULL;
+}
+
+/* Tras el EOF a media captura se entrega un '\n': el error acaba ahí y no se
+   lleva la línea siguiente (en la terminal se puede seguir tras Ctrl-D). */
+static int pending_newline = 0;
+
+/* Llaves abiertas menos cerradas en una línea, sin contar los # comentarios #. */
+static int brace_balance(const char *line)
+{
+    int depth = 0;
+    for (const char *s = line; *s; s++) {
+        const char *end;
+        if (*s == '{') depth++;
+        else if (*s == '}') depth--;
+        else if (*s == '#' && (end = strchr(s + 1, '#'))) s = end;
+    }
+    return depth;
 }
 
 /* "help   tema" -> "tema" */
@@ -96,7 +124,7 @@ static char *quoted_path(const char *text)
 %}
 
 %option noyywrap nounput noinput
-%x CAPTURA_FOR
+%x CAPTURA_FOR CAPTURA_FUNCION
 
 ALFA        [a-zA-Z]
 DIGITO      [0-9]
@@ -126,7 +154,8 @@ romDecenas      ([xX][cC]|[xX][lL]|[lL]?[xX]{0,3})
 romUnidades     ([iI][xX]|[iI][vV]|[vV]?[iI]{0,3})
 ROMANO          [rR]\"{romCienMillones}{romMillonDecena}{romMillones}{romMilCentenas}{romMilDecenas}{romMillares}{romCentenas}{romDecenas}{romUnidades}\"
 
-/* Definición de función completa: f(a, b) => cuerpo */
+/* Definición de función: f(a, b) => cuerpo. Si al final de la línea quedan
+   llaves abiertas, el cuerpo sigue hasta cerrarlas (CAPTURA_FUNCION). */
 FUNCDEF     {ID}{WS}"("{WS}{ID}({WS}","{WS}{ID})*{WS}")"{WS}("=>"|"->")[^\n]*
 
 /* Funciones de orden superior: el primer argumento es el NOMBRE de una función */
@@ -145,6 +174,8 @@ LOAD        (?i:cargar){WS}"("{WS}\"[^\"\n]*\"{WS}")"
 
 %%
 
+    if (pending_newline) { pending_newline = 0; return '\n'; }
+
 "#"[^#\n]*"#"                       { /* comentario */ }
 [ \t\r]+                            { /* espacios */ }
 \n                                  { return '\n'; }
@@ -159,7 +190,7 @@ LOAD        (?i:cargar){WS}"("{WS}\"[^\"\n]*\"{WS}")"
 [Pp][Rr][Ii][Nn][Tt][Ll][Ii][Nn][Ee]       { return TK_PRINTLINE; }
 [Ii][Ff]                            { return TK_IF; }
 [Ee][Ll][Ss][Ee]                    { return TK_ELSE; }
-[Ff][Oo][Rr]{WS}"("                 { loop_begin(yytext, yyleng); BEGIN(CAPTURA_FOR); }
+[Ff][Oo][Rr]{WS}"("                 { capture_begin(yytext, yyleng); BEGIN(CAPTURA_FOR); }
 {LOAD}                              { lval->id = quoted_path(yytext); return lval->id ? TK_LOAD : TK_ERROR; }
 {HOF}                               { lval->id = strdup(yytext); return TK_HOF; }
 {PLOT}                              { lval->id = strdup(yytext); return TK_PLOT; }
@@ -216,51 +247,80 @@ LOAD        (?i:cargar){WS}"("{WS}\"[^\"\n]*\"{WS}")"
     }
 
     /* --- Identificadores y funciones --- */
-{FUNCDEF}                           { lval->id = strdup(yytext); return TK_FUNCDEF; }
+{FUNCDEF}                           {
+        int open = brace_balance(yytext);
+        if (open <= 0) {
+            lval->id = strdup(yytext);
+            return lval->id ? TK_FUNCDEF : TK_ERROR;
+        }
+        capture_begin(yytext, yyleng);
+        capture.braces = open;
+        BEGIN(CAPTURA_FUNCION);
+    }
 {ID}                                { lval->id = strdup(yytext); return TK_ID; }
 
     /* --- Errores --- */
 {DIGITO}+{ALFA}+{DIGITO}*|"_"|"."   { printf("Secuencia no válida: %s\n", yytext); return TK_ERROR; }
 .                                   { printf("Carácter no reconocido: %s\n", yytext); return TK_ERROR; }
 
-    /* --- Captura de un for (ver loop_begin) --- */
+    /* --- Captura de un for (ver capture) --- */
 <CAPTURA_FOR>{
-"#"[^#\n]*"#"                       { loop_append(yytext, yyleng); }
-[ \t\r\n]+                          { loop_append(yytext, yyleng); }
+"#"[^#\n]*"#"                       { capture_append(yytext, yyleng); }
+[ \t\r\n]+                          { capture_append(yytext, yyleng); }
 "{"                                 {
-        if (loop.stage == LOOP_BEFORE_BODY) loop.stage = LOOP_BODY;
-        if (loop.stage == LOOP_BODY) loop.braces++;
-        loop_append(yytext, yyleng);
+        if (capture.stage == LOOP_BEFORE_BODY) capture.stage = LOOP_BODY;
+        if (capture.stage == LOOP_BODY) capture.braces++;
+        capture_append(yytext, yyleng);
     }
 "}"                                 {
-        loop_append(yytext, yyleng);
-        if (loop.stage == LOOP_BODY && --loop.braces == 0) {
+        capture_append(yytext, yyleng);
+        if (capture.stage == LOOP_BODY && --capture.braces == 0) {
             BEGIN(INITIAL);
-            if (!loop.text) return TK_ERROR;
-            lval->id = loop.text;
-            loop.text = NULL;
-            return TK_FOR;
+            lval->id = capture_take();
+            return lval->id ? TK_FOR : TK_ERROR;
         }
     }
 [^{}]                               {
-        if (loop.stage == LOOP_BEFORE_BODY) {
+        if (capture.stage == LOOP_BEFORE_BODY) {
             /* Tras la cabecera solo puede venir el cuerpo entre llaves. */
             printf("Se esperaba '{' tras la cabecera del for\n");
-            loop_discard();
+            capture_discard();
             yyless(0);
             BEGIN(INITIAL);
             return TK_ERROR;
         }
-        if (loop.stage == LOOP_HEADER) {
-            if (yytext[0] == '(') loop.parens++;
-            if (yytext[0] == ')' && --loop.parens == 0) loop.stage = LOOP_BEFORE_BODY;
+        if (capture.stage == LOOP_HEADER) {
+            if (yytext[0] == '(') capture.parens++;
+            if (yytext[0] == ')' && --capture.parens == 0) capture.stage = LOOP_BEFORE_BODY;
         }
-        loop_append(yytext, yyleng);
+        capture_append(yytext, yyleng);
     }
 <<EOF>>                             {
         printf("for sin cerrar: falta '}' o ')'\n");
-        loop_discard();
+        capture_discard();
         BEGIN(INITIAL);
+        pending_newline = 1;
+        return TK_ERROR;
+    }
+}
+
+    /* --- Resto de una definición de función con llaves abiertas --- */
+<CAPTURA_FUNCION>{
+\n                                  { capture_append(yytext, yyleng); }
+[^\n]+                              {
+        capture_append(yytext, yyleng);
+        capture.braces += brace_balance(yytext);
+        if (capture.braces <= 0) {
+            BEGIN(INITIAL);
+            lval->id = capture_take();
+            return lval->id ? TK_FUNCDEF : TK_ERROR;
+        }
+    }
+<<EOF>>                             {
+        printf("Función sin cerrar: falta '}'\n");
+        capture_discard();
+        BEGIN(INITIAL);
+        pending_newline = 1;
         return TK_ERROR;
     }
 }

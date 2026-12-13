@@ -82,7 +82,7 @@ static int loop_aborting = 0;
 static int eval_piece(const char *text, double *value)
 {
     int errors = 0;
-    *value = source_eval(text, 1, &errors);
+    *value = source_eval(text, EVAL_BODY, &errors);
     if (errors) {
         report("for detenido: error en la cabecera: ", text);
         loop_aborting = 1;
@@ -102,9 +102,9 @@ static int run_body(const char *body, double *last)
     /* Un cuerpo vacío "{ }" no es un bloque válido: no hay nada que analizar. */
     if (is_blank_range(body + 1, body + strlen(body) - 1)) return 1;
     int errors = 0;
-    *last = source_eval(body, 1, &errors);
+    *last = source_eval(body, EVAL_BODY, &errors);
     if (errors) {
-        report("for detenido: error de sintaxis en el cuerpo", NULL);
+        report("for detenido: error en el cuerpo", NULL);
         loop_aborting = 1;
         return 0;
     }
@@ -287,7 +287,10 @@ int load_file(const char *path, int is_sub_eval)
 
     loading[depth++] = path;
     int errors = 0;
+    /* Lo que define el archivo es global aunque se cargue desde una función. */
+    symbol_scope_push_global();
     source_eval(source, is_sub_eval, &errors);
+    symbol_scope_pop();
     depth--;
     free(source);
 

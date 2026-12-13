@@ -149,7 +149,14 @@ Line
     |   LineBody '\n'   { end_line(ctx); }
     /* Un error dentro de una rama no elegida (if/?:) descarta la regla que
        debía restar su ctx->skip: al recuperarse, ya no queda ninguna abierta. */
-    |   error '\n'      { end_line(ctx); ctx->errors++; ctx->skip = 0; yyerrok; }
+    |   error '\n'      {
+            end_line(ctx);
+            ctx->errors++;
+            ctx->skip = 0;
+            yyerrok;
+            /* El resto de un cuerpo a medias no es código suelto que ejecutar. */
+            if (ctx->is_sub_eval == EVAL_BODY) YYABORT;
+        }
     |   EXIT            { YYACCEPT; }
     ;
 
@@ -358,11 +365,12 @@ static void end_line(ParserContext *ctx)
     ctx->nlines++;
     if (ctx->is_sub_eval) return;
     symbol_set_ans(ctx->last_result);
+    function_budget_reset();
 }
 
 static void run_file(ParserContext *ctx, const char *path)
 {
-    load_file(path, ctx->is_sub_eval);
+    load_file(path, ctx->is_sub_eval ? EVAL_QUIET : EVAL_SESSION);
     /* El último resultado del archivo pasa a ser el de la sesión. */
     if (!ctx->is_sub_eval) ctx->last_result = symbol_get("ans");
 }

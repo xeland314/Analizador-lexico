@@ -103,5 +103,8 @@ pub fn build(b: *std.Build) void {
     // Los tests importan el editor como módulo: así prueban Editor/History y
     // a la vez aportan line_editor_read, que necesita el lexer.
     tests.root_module.addImport("line_editor", editor_mod);
-    b.step("test", "Ejecuta los tests").dependOn(&b.addRunArtifact(tests).step);
+    const run_tests = b.addRunArtifact(tests);
+    // El límite real (10^7) tarda cerca de un minuto en Debug.
+    run_tests.setEnvironmentVariable("CALC_MAX_CALLS", "200000");
+    b.step("test", "Ejecuta los tests").dependOn(&run_tests.step);
 }

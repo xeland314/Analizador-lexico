@@ -119,6 +119,9 @@ test "ans: último resultado, de solo lectura" {
     try expectApprox(6, "6\n1 ++ 2\nans");
     _ = try evaluate("ans_f(x) => { y = x * 2; ans + y }");
     try expectApprox(16, "10\nans_f(3)");
+    // Un parámetro puede llamarse ans.
+    _ = try evaluate("ans_g(ans) => ans * 2");
+    try expectApprox(100, "1\nans_g(50)");
 }
 
 test "Funciones sin argumentos" {

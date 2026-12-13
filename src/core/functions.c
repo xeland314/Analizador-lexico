@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <ctype.h>
 #include <math.h>
 #include "core/functions.h"
@@ -8,8 +9,12 @@
 #include "math/builtins/math_builtins.h"
 #include "ui/colors.h"
 
-#define MAX_DEF   512
 #define MAX_DEPTH 128 /* límite de recursión de funciones de usuario */
+
+/* Llamadas a funciones de usuario permitidas por línea evaluada. La
+   profundidad no basta: f1 llama dos veces a f2, f2 dos veces a f3... son
+   2^n llamadas con solo n niveles. CALC_MAX_CALLS cambia el límite. */
+#define DEFAULT_MAX_CALLS 10000000
 
 /* API de Flex/Bison para la evaluación recursiva del cuerpo. */
 typedef struct yy_buffer_state *YY_BUFFER_STATE;
@@ -26,27 +31,52 @@ int variable_set(const char *name, double value)
     return 0;
 }
 
+/* Copia `begin..end` sin ningún espacio; NULL si no hay memoria. */
+static char *copy_without_spaces(const char *begin, const char *end)
+{
+    char *out = malloc((size_t)(end - begin) + 1);
+    size_t n = 0;
+    if (!out) return NULL;
+    for (; begin < end; begin++)
+        if (!isspace((unsigned char)*begin)) out[n++] = *begin;
+    out[n] = '\0';
+    return out;
+}
+
+/* Las predefinidas tienen prioridad: avisa si la definición no se va a usar. */
+static void warn_if_builtin(const char *name, const char *params)
+{
+    double zeros[MAX_ARGS] = { 0 }, ignored;
+    int count = 1;
+    for (const char *p = params; *p; p++) count += *p == ',';
+    /* "decimales(" es un comando (ver lexer.l). */
+    if (strcasecmp(name, "decimales") == 0
+        || (count <= MAX_ARGS && evaluate_builtin(name, zeros, count, &ignored)))
+        printf("%sAviso:%s %s(%s) ya existe como predefinida y se usará esa.\n",
+               NAMARILLO, NORMAL, name, params);
+}
+
 void function_define_from_text(const char *text)
 {
-    char name[MAX_DEF], params[MAX_DEF];
-    size_t n = 0, p = 0;
-
-    /* text = nombre '(' p1 , p2 ... ')' ('=>' | '->') cuerpo */
-    for (; *text && *text != '('; text++)
-        if (!isspace((unsigned char)*text) && n < MAX_DEF - 1) name[n++] = *text;
-    name[n] = '\0';
-    for (text++; *text && *text != ')'; text++)
-        if (!isspace((unsigned char)*text) && p < MAX_DEF - 1) params[p++] = *text;
-    params[p] = '\0';
-
-    const char *body = strstr(text, ">") + 1; /* el lexer garantiza la flecha */
+    /* text = nombre '(' p1 , p2 ... ')' ('=>' | '->') cuerpo; el lexer
+       garantiza los paréntesis y la flecha. */
+    const char *open = strchr(text, '('), *close = strchr(open, ')');
+    const char *body = strchr(close, '>') + 1;
     while (isspace((unsigned char)*body)) body++;
-    if (*body == '\0') {
-        printf("%sFunción sin cuerpo:%s %s(%s)\n", PROJO, NORMAL, name, params);
-        return;
+
+    char *name = copy_without_spaces(text, open);
+    char *params = copy_without_spaces(open + 1, close);
+    if (name && params) {
+        if (*body == '\0') {
+            printf("%sFunción sin cuerpo:%s %s(%s)\n", PROJO, NORMAL, name, params);
+        } else {
+            function_define(name, params, body);
+            printf("%sFunción registrada:%s %s(%s) => %s\n", NVERDE, NORMAL, name, params, body);
+            warn_if_builtin(name, params);
+        }
     }
-    function_define(name, params, body);
-    printf("%sFunción registrada:%s %s(%s) => %s\n", NVERDE, NORMAL, name, params, body);
+    free(name);
+    free(params);
 }
 
 /*
@@ -69,8 +99,8 @@ double source_eval(const char *source, int is_sub_eval, int *errors)
     YY_BUFFER_STATE previous = lexer_current_buffer();
     YY_BUFFER_STATE buffer = yy_scan_string(text);
     ParserContext ctx = { .is_sub_eval = is_sub_eval };
-    if (!is_sub_eval) ctx.last_result = symbol_get("ans");
-    yyparse(&ctx);
+    if (is_sub_eval == EVAL_SESSION) ctx.last_result = symbol_get("ans");
+    if (yyparse(&ctx) != 0 && ctx.errors == 0) ctx.errors++;
     yy_delete_buffer(buffer);
     if (previous) yy_switch_to_buffer(previous);
     free(text);
@@ -79,51 +109,74 @@ double source_eval(const char *source, int is_sub_eval, int *errors)
     return ctx.last_result;
 }
 
+static long calls_made = 0;
+/* Se superó el límite o un cuerpo tiene errores: hasta el final de la línea
+   las llamadas devuelven NaN (sin repetir el mensaje en cada una). */
+static int line_aborted = 0;
+
+void function_budget_reset(void)
+{
+    calls_made = 0;
+    line_aborted = 0;
+}
+
+static long max_calls(void)
+{
+    static long limit = 0;
+    if (limit == 0) {
+#ifdef __wasi__
+        const char *env = NULL; /* en el navegador no hay variables de entorno */
+#else
+        const char *env = getenv("CALC_MAX_CALLS");
+#endif
+        limit = env ? strtol(env, NULL, 10) : 0;
+        if (limit <= 0) limit = DEFAULT_MAX_CALLS;
+    }
+    return limit;
+}
+
 static double call_user_function(const char *name, const char *def, const ArgList *args)
 {
     static int depth = 0;
-    /* Al superar el límite se aborta toda la cadena de llamadas, no solo la
+    /* Al superar un límite se aborta toda la cadena de llamadas, no solo la
        más profunda: con f(x) => f(x) + f(x) cada nivel volvería a llamar
        hasta el límite y serían 2^128 llamadas. */
     static int aborting = 0;
-    if (aborting) return NAN;
+    if (aborting || line_aborted) return NAN;
     if (depth >= MAX_DEPTH) {
         fprintf(stderr, "%sRecursión demasiado profunda en %s()%s\n", PROJO, name, NORMAL);
         aborting = 1;
         return NAN;
     }
-
-    char copy[MAX_DEF];
-    char *names[MAX_ARGS];
-    double saved[MAX_ARGS];
-    int existed[MAX_ARGS];
-    int count = 0;
-
-    snprintf(copy, sizeof copy, "%s", def);
-    char *body = strchr(copy, '|');
-    if (!body) return 0;
-    *body++ = '\0';
-
-    /* Enlaza cada parámetro, guardando el valor previo de esa variable. */
-    for (char *param = strtok(copy, ","); param && count < args->count; param = strtok(NULL, ",")) {
-        names[count] = param;
-        existed[count] = symbol_exists(param);
-        saved[count] = symbol_get(param);
-        symbol_set(param, args->vals[count]);
-        count++;
+    if (++calls_made > max_calls()) {
+        fprintf(stderr, "%sCálculo detenido en %s(): más de %ld llamadas en una línea%s\n",
+                PROJO, name, max_calls(), NORMAL);
+        line_aborted = 1;
+        return NAN;
     }
+
+    /* def = "p1,p2|cuerpo" (los parámetros no pueden contener '|') */
+    size_t params_len = strcspn(def, "|");
+    char *params = malloc(params_len + 1);
+    if (!params) return NAN;
+    memcpy(params, def, params_len);
+    params[params_len] = '\0';
+
+    symbol_scope_push();
+    int count = 0;
+    for (char *param = strtok(params, ","); param && count < args->count; param = strtok(NULL, ","))
+        symbol_set_local(param, args->vals[count++]);
+    free(params);
 
     depth++;
-    double result = source_eval(body, 1, NULL);
+    int errors = 0;
+    double result = source_eval(def + params_len + 1, EVAL_BODY, &errors);
+    if (errors) line_aborted = 1;
     depth--;
     if (depth == 0) aborting = 0;
-
-    /* Restaura el ámbito anterior (en orden inverso por si hay repetidos). */
-    while (count-- > 0) {
-        if (existed[count]) symbol_set(names[count], saved[count]);
-        else                symbol_remove(names[count]);
-    }
-    return result;
+    symbol_scope_pop();
+    /* Lo calculado a medias no es un resultado. */
+    return line_aborted ? NAN : result;
 }
 
 double function_call(const char *name, const ArgList *args)
