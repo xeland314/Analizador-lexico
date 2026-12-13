@@ -6,13 +6,13 @@ motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
 
 ## 1. Correcciones y limitaciones conocidas
 
-- [ ] **Variables locales en funciones** (M). Hoy cualquier variable asignada
+- [x] **Variables locales en funciones** (M). Hoy cualquier variable asignada
   en el cuerpo es global: tras `g(x) => { t = x * 2; t + 1 }` y `g(5)`, la
   variable `t` queda en 10. Solo los parámetros se guardan y restauran.
   Propuesta: un ámbito por llamada en `symbols.zig` (pila de tablas), de modo
   que las asignaciones dentro de una función creen variables locales salvo que
   la variable ya exista como global (o con una palabra `global`).
-- [ ] **Resultado mostrado antes de un error** (S). `1 ++ 2` imprime `1` y
+- [x] **Resultado mostrado antes de un error** (S). `1 ++ 2` imprime `1` y
   luego el error, porque `LineBody: Expr` se reduce (y muestra el valor) por
   reducción por defecto antes de mirar el siguiente token. Mostrar el
   resultado en `Line: LineBody '\n'`, cuando la línea está completa.
@@ -21,15 +21,15 @@ motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
   Calcular filas y columnas a partir del ancho (`TIOCGWINSZ`) y mover el
   cursor con `\x1b[nA`/`\x1b[nC`. De paso, contar como 2 columnas los
   caracteres anchos (CJK, emoji) en `displayWidth`.
-- [ ] **Cuerpos de función de una sola línea** (M). `f(x) => ...` termina en el
+- [x] **Cuerpos de función de una sola línea** (M). `f(x) => ...` termina en el
   salto de línea, mientras que el `for` ya admite varias líneas. Reutilizar la
   captura por llaves del `for` (condición de inicio de flex) para que
   `f(x) => {` continúe hasta la `}` que lo cierra.
-- [ ] **Cadenas de llamadas exponenciales** (S). Una cadena de funciones
+- [x] **Cadenas de llamadas exponenciales** (S). Una cadena de funciones
   distintas que se llaman dos veces cada una puede tardar un tiempo
   exponencial aunque no pase de 128 niveles. Añadir un presupuesto de
   llamadas por línea evaluada (p. ej. 10⁷), configurable, con un mensaje claro.
-- [ ] **`help` con palabras reservadas** (S). `help bin`, `help for` o
+- [x] **`help` con palabras reservadas** (S). `help bin`, `help for` o
   `help rom` dan error porque esas palabras no son `ID`. Aceptar cualquier
   token tras `help` (regla `HELP Cualquiera`) o reconocer `help ...` completo
   en el lexer, y mostrar el tema adecuado.
@@ -40,7 +40,7 @@ motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
   de `=>`/`->`. Ampliar el patrón `FUNCDEF` del lexer aceptando `=` cuando no
   le sigue `=` ni `>`, para que `f(x) == 2` siga siendo una comparación.
   *Anotado como pendiente: no implementar hasta que se pida.*
-- [ ] **`ans`: último resultado** (S). `ParserContext.last_result` ya existe;
+- [x] **`ans`: último resultado** (S). `ParserContext.last_result` ya existe;
   exponerlo como variable de solo lectura `ans`.
 - [ ] **`break` y `continue`** en `for` (M), y `return` en funciones con cuerpo
   de bloque. Se pueden implementar con una bandera en `ParserContext` que el
@@ -56,10 +56,10 @@ motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
   cadenas para `cargar`; generalizar a un token `STRING`.
 - [ ] **`guardar("archivo")`** (S): escribir las variables y funciones de la
   sesión en un archivo que luego pueda leer `cargar`.
-- [ ] **Formato de los números** (S). Todo se muestra con `%.16f`
+- [x] **Formato de los números** (S). Todo se muestra con `%.16f`
   (`4.0000000000000000`, `0.3333333333333333`). Usar `%.15g` por defecto y un
   comando `decimales(n)` (o `precision(n)`) para fijarlo.
-- [ ] **Más funciones** (S): `floor`, `ceil`, `round`, `min`, `max`, `gcd`,
+- [x] **Más funciones** (S): `floor`, `ceil`, `round`, `min`, `max`, `gcd`,
   `lcm`, `random`, combinatoria (`nCr`, `nPr`).
 - [ ] **Opcional / grande** (L): números complejos, fracciones exactas o
   enteros de precisión arbitraria para bases y romanos.
@@ -68,6 +68,9 @@ motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
 
 - [ ] **Autocompletado según el contexto** (S): tras `help ` ofrecer los temas
   (ya hay `help_topic_name`), y tras `cargar("` los archivos del directorio.
+- [ ] **Ctrl-C a mitad de un `for` o una función** (S): solo borra la línea
+  actual; para abandonar la captura hay que cerrar las llaves o pulsar Ctrl-D.
+  Avisar al lexer de la cancelación para que la descarte.
 - [ ] **Búsqueda en el historial con Ctrl-R** (M), como en bash.
 - [ ] **Resaltar paréntesis emparejados** (S) y marcar en rojo los que no
   cierran mientras se escribe.
@@ -108,6 +111,9 @@ motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
 
 ## 6. Terminal web (portafolio)
 
+- [ ] **`random_get` en el worker WASI** (S): desde la v3.4 `calculadora.wasm`
+  importa esa función (semilla de `random()`). Comprobar que el worker la ofrece
+  (`crypto.getRandomValues`) antes de actualizar el `.wasm` del portafolio.
 - [ ] **Ayuda adaptada a la web** (S): `help teclado` menciona
   `~/.calc_history`, que en el navegador no existe (allí el historial lo guarda
   la página en `localStorage`).
@@ -130,9 +136,8 @@ motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
 
 ## Orden sugerido
 
-1. Formato de números, `ans` y resultado antes de un error (rápidos y se
-   notan en cada uso).
-2. Variables locales en funciones y cuerpos de varias líneas.
+1. ~~Formato de números, `ans` y resultado antes de un error.~~ Hecho.
+2. ~~Variables locales en funciones y cuerpos de varias líneas.~~ Hecho.
 3. Tests en macOS, instalador en los releases y versión en el binario.
 4. Líneas largas en el editor y Ctrl-R.
 5. `break`/`continue`, expresiones en línea para `sum`/`plot`, listas.

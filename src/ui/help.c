@@ -108,6 +108,10 @@ static void tema_funciones(void)
     ITEM("f(x) => cuerpo", "define f (también con ->). Varios parámetros:");
     NOTA("                     g(x, y) => x^2 + y^2. Se pueden redefinir y ser");
     NOTA("                     recursivas (hasta 128 llamadas anidadas).");
+    NOTA("Si el cuerpo deja llaves abiertas, sigue en las líneas siguientes.");
+    NOTA("Los parámetros y las variables que crea una función son locales;");
+    NOTA("si ya existe una global con ese nombre, la asignación la cambia.");
+    NOTA("Límite: 10 000 000 llamadas por línea (variable CALC_MAX_CALLS).");
     EJ("cuad(x) => x^2      cuad(7)");
     EJ("fact(n) => n <= 1 ? 1 : n * fact(n - 1)      fact(10)");
 }
@@ -169,12 +173,13 @@ static void tema_teclado(void)
 
 static void tema_novedades(void)
 {
-    TITULO("Novedades de la v3.3");
-    NOTA("- Bucles for (índice y lista) y if / else if / else.");
-    NOTA("- deriv, integral, sum y plot; cargar(\"archivo\").");
-    NOTA("- Tab autocompleta, colores al escribir, historial entre sesiones.");
-    NOTA("- Errores en español que señalan la columna con ^.");
-    NOTA("- Romanos exactos hasta 2^53 - 1 e instalador para Linux.");
+    TITULO("Novedades de la v3.4");
+    NOTA("- Salida limpia (5, no 5.0000); decimales(n) la ajusta; ans = último.");
+    NOTA("- floor, ceil, round, min, max, gcd, lcm, nCr, nPr y random.");
+    NOTA("- Variables locales en funciones: ya no crean globales (cambio).");
+    NOTA("- Funciones de varias líneas; CALC_MAX_CALLS limita las llamadas.");
+    NOTA("- 1 ++ 2 ya no muestra 1 (ni asigna) antes de dar el error.");
+    NOTA("- help admite palabras del lenguaje: help for, help bin, help +.");
 }
 
 static const struct {

@@ -9,7 +9,7 @@ Calculadora de consola construida con **Flex** y **Bison**, compilada con **Zig*
 › hip(a, b) => sqrt(a^2 + b^2)
 Función registrada: hip(a,b) => sqrt(a^2 + b^2)
 › hip(3, 4)
-        >>      5.0000000000000000
+        >>      5
 › rom(4500)
                 __
         ROM:    IVD
@@ -143,11 +143,20 @@ x += 5          # también -=, *=, /=
 x++  ++x  x--  --x
 ```
 
-Las variables no definidas valen 0. `tabla_de_valores` (o `registro_de_valores`) muestra todas.
+Las variables no definidas valen 0. `tabla_de_valores` (o `registro_de_valores`) muestra todas. `ans` guarda el último resultado (solo lectura):
+
+```
+123456789012
+ans * 2         # 246913578024
+```
+
+#### Formato de los resultados
+
+Los enteros menores que 10²¹ se escriben completos; el resto, con 15 cifras significativas y sin ceros de relleno (`1/3` da `0.333333333333333`, `2^70` da `1.18059162071741e+21`). `decimales(n)` (0 a 16) fija el número de decimales de los resultados, `tabla_de_valores` y `dec()`; `decimales()` vuelve al formato por defecto.
 
 ### Funciones
 
-Predefinidas (sin distinguir mayúsculas): `sin/sen`, `cos`, `tan`, `sec`, `csc/cosec`, `ctg/cot/cotan`, `asin/asen/arcsen`, `acos/arccos`, `atan/arctan`, `atan2(y, x)`, `sinh/senh`, `cosh`, `tanh`, `asinh/asenh`, `acosh`, `atanh`, `sqrt`, `cbrt`, `exp`, `log/ln`, `log10`, `log2`, `abs`, `gamma`, `hypot(x, y)`.
+Predefinidas (sin distinguir mayúsculas): `sin/sen`, `cos`, `tan`, `sec`, `csc/cosec`, `ctg/cot/cotan`, `asin/asen/arcsen`, `acos/arccos`, `atan/arctan`, `atan2(y, x)`, `sinh/senh`, `cosh`, `tanh`, `asinh/asenh`, `acosh`, `atanh`, `sqrt`, `cbrt`, `exp`, `log/ln`, `log10`, `log2`, `abs`, `gamma`, `hypot(x, y)`, `floor`, `ceil`, `trunc`, `round(x)` y `round(x, n)` (`redondear`), `min` y `max` (varios valores), `gcd/mcd`, `lcm/mcm`, `nCr`, `nPr`, `random()` y `random(a, b)` (`aleatorio`). Una predefinida tiene prioridad sobre una de usuario con el mismo nombre y número de argumentos; al definirla se avisa.
 
 Definidas por el usuario, con `=>` o `->` y hasta 10 parámetros:
 
@@ -157,7 +166,7 @@ hip(a, b) -> sqrt(cuad(a) + cuad(b))
 fact(n) => n <= 1 ? 1 : n * fact(n - 1)
 ```
 
-Los parámetros son locales (no modifican variables globales con el mismo nombre) y se admite recursión hasta 128 niveles. Si el nombre es una variable y no una función, `k(3)` es la multiplicación `k * 3`. El cuerpo ocupa el resto de la línea; las demás variables que use o asigne (incluidas las de un `for`) son globales.
+Los parámetros y las variables nuevas que se asignan dentro de la función son locales; si ya existe una global con ese nombre, la asignación la modifica. Una función no ve las locales de quien la llama, y **no puede crear variables globales**: hay que asignarlas antes, fuera de ella. Se admite recursión hasta 128 niveles y hasta 10 000 000 de llamadas a funciones de usuario por línea (se cambia con la variable de entorno `CALC_MAX_CALLS`). Si el nombre es una variable y no una función, `k(3)` es la multiplicación `k * 3`. El cuerpo puede ocupar varias líneas (si quedan llaves abiertas se sigue leyendo hasta cerrarlas) y no tiene límite de longitud.
 
 #### Funciones de orden superior
 
@@ -232,11 +241,12 @@ for (x in [1, 4, 9, sqrt(2)]) { print(x^2) }
 | `plot(f, a, b)` | Gráfica ASCII de `f` en [a, b] |
 | `printline()` | Línea divisoria |
 | `tabla_de_valores` | Lista las variables |
+| `decimales(n)` / `decimales()` | Fija los decimales de salida (0-16) / vuelve al formato por defecto |
 | `help` / `info` | Resumen con ejemplos y lista de temas |
-| `help <tema>` | Ayuda de un tema: `bases`, `romanos`, `operadores`, `funciones`, `control`, `calculo`, `comandos`, `teclado`, `novedades` (basta un prefijo: `help op`); `help todo` los muestra todos |
+| `help <tema>` | Ayuda de un tema: `bases`, `romanos`, `operadores`, `funciones`, `control`, `calculo`, `comandos`, `teclado`, `novedades` (basta un prefijo: `help op`); `help todo` los muestra todos; también admite palabras del lenguaje: `help for`, `help bin`, `help sin`, `help +` |
 | `exit` / `close` / `end` | Termina (también `Ctrl-D`) |
 
-Los comentarios van entre almohadillas: `# esto es un comentario #`, en cualquier parte de una línea. Si una línea tiene un error, se informa y se continúa con la siguiente.
+Los comentarios van entre almohadillas: `# esto es un comentario #`, en cualquier parte de una línea. Si una línea tiene un error, se informa y se continúa con la siguiente; esa línea no muestra ningún resultado ni hace su asignación (`x = 1 ++ 2` deja `x` como estaba), aunque sí se conservan los efectos ya completados, como los de `{ a = 1; 1 ++ 2 }` o `x++ 2`. La última línea se evalúa aunque no acabe en salto de línea.
 
 `cargar("funciones.txt")` ejecuta el archivo (ruta relativa al directorio actual) como si se escribiera en la sesión: las definiciones y variables quedan disponibles y los resultados de sus líneas se muestran igual que al teclearlos. Un archivo inexistente (o que no es un archivo normal) da un mensaje de error; un `cargar` del mismo archivo dentro de sí mismo (directa o indirectamente) se rechaza, y como mucho se anidan 16 archivos. Un `exit` dentro del archivo termina solo la carga.
 
@@ -264,6 +274,7 @@ Los comentarios van entre almohadillas: `# esto es un comentario #`, en cualquie
 │   └── ui/
 │       ├── line_editor.zig   # Edición de línea: flechas, historial, atajos
 │       ├── help.c/.h         # Texto de ayuda
+│       ├── format.c/.h       # Formato de los números de salida
 │       └── colors.h          # Colores ANSI
 ├── tests/
 │   ├── main.zig              # Punto de entrada de `zig build test`
@@ -288,6 +299,7 @@ La gramática es LALR(1) puro (`%expect 0`, sin GLR). Para lograrlo se reutiliza
 - La definición `f(a, b) => cuerpo` la reconoce entera el lexer (token `FUNCDEF`), lo que elimina el conflicto entre definir y llamar a una función.
 - `{ ... }` es siempre un bloque (`;` o salto de línea separan sentencias).
 - Las ramas no elegidas de `if`/`?:` se analizan sin efectos (`ctx->skip`), por lo que la recursión termina.
+- `%define parse.lac full`: comprueba que el siguiente token encaja antes de aplicar las reducciones por defecto. Sin ello, `1 ++ 2` mostraría `1` y `x = 1 ++ 2` asignaría `x` antes de dar el error.
 - El parser es reentrante (`%define api.pure full`): llamar a una función de usuario evalúa su cuerpo con una nueva llamada a `yyparse`.
 - Como se evalúa al reducir, un bucle no puede volver atrás en la entrada: el lexer captura el `for` entero como texto (token `FOR`, contando paréntesis y llaves, aunque ocupe varias líneas) y `control.c` lo vuelve a analizar en cada vuelta con un `yyparse` anidado. Igual `cargar("...")` (token `LOAD`) y la cabecera `deriv(f,` / `plot(f,` (tokens `HOF` y `PLOT`), que llevan el nombre de la función en lugar de su valor.
 - `else if` no necesita precedencias: un `if` solo va seguido de `else` cuando su rama es un bloque, nunca una expresión, así que no hay *dangling else*.
@@ -390,17 +402,17 @@ Al publicar una etiqueta `v*` se generan binarios listos para usar en la página
 › y = 10
 › x = y++ + 5
 › x
-        >>      15.0000000000000000
+        >>      15
 › y
-        >>      11.0000000000000000
+        >>      11
 › if (x > 10) { z = x * 2; z + 1 } else { 0 }
-        >>      31.0000000000000000
+        >>      31
 › sen(90º) + h"FF" - b"101.1"
-        >>      250.5000000000000000
+        >>      250.5
 › fact(n) => n <= 1 ? 1 : n * fact(n - 1)
 Función registrada: fact(n) => n <= 1 ? 1 : n * fact(n - 1)
 › fact(5)
-        >>      120.0000000000000000
+        >>      120
 › convert(255)
         BIN:    11111111
         TER:    100110
@@ -410,7 +422,7 @@ Función registrada: fact(n) => n <= 1 ? 1 : n * fact(n - 1)
         HEP:    513
         OCT:    377
         NON:    313
-        DEC:    255.000000
+        DEC:    255
         HEX:    FF
         ROM:    CCLV
 › exit
@@ -435,10 +447,10 @@ Se ejecuta con `make example` o `./zig-out/bin/calculadora < examples/entrada.tx
 
 ```
 --- Tabla de Símbolos ---
-resultado_final = 1.0296
-literalC = 2.0000
-literalA = -2.0000
-literalB = 1.0296
+resultado_final = 1.02957670928772
+literalC = 2
+literalA = -2
+literalB = 1.02957670928772
         BIN:    -10
         TER:    -2
         ...
@@ -456,6 +468,16 @@ literalB = 1.0296
 ---
 
 ## Changelog
+
+### v3.4 — Formato, ans, funciones nuevas y variables locales
+
+- Formato de salida: enteros menores que 10²¹ completos y el resto con 15 cifras significativas, sin ceros de relleno. `decimales(n)` (0-16) y `decimales()` lo ajustan; afecta también a `tabla_de_valores` y `dec()`.
+- `ans`: último resultado, de solo lectura.
+- `1 ++ 2` ya no muestra `1`, ni `x = 1 ++ 2` asigna `x`, antes de dar el error de sintaxis (`%define parse.lac full`). La última línea se evalúa aunque no termine en salto de línea.
+- `help` admite palabras del lenguaje: `help for`, `help bin`, `help sin`, `help +`.
+- Funciones nuevas: `floor`, `ceil`, `trunc`, `round(x[, n])`, `min`, `max`, `gcd`, `lcm`, `nCr`, `nPr` y `random([a, b])`, con alias en español. Las predefinidas tienen prioridad sobre las de usuario homónimas (se avisa al definirlas).
+- Variables locales en funciones. **Cambio incompatible:** una función ya no puede crear variables globales; hay que asignarlas antes, fuera de ella.
+- Cuerpos de función de varias líneas y sin el límite de 512 bytes. Límite de 10 000 000 llamadas por línea (`CALC_MAX_CALLS`).
 
 ### v3.3.1 — Ayuda por temas
 
