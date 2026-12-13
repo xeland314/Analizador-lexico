@@ -21,16 +21,33 @@ fn put(comptime V: type, map: *std.StringHashMap(V), key: []const u8, value: V) 
     return true;
 }
 
-export fn symbol_set(name: [*c]const u8, value: f64) callconv(.c) void {
-    _ = put(f64, &variables, std.mem.span(name), value);
+/// Último resultado mostrado. No está en la tabla: es de solo lectura.
+var ans: f64 = 0;
+
+fn isAns(name: []const u8) bool {
+    return std.mem.eql(u8, name, "ans");
+}
+
+export fn symbol_set_ans(value: f64) callconv(.c) void {
+    ans = value;
+}
+
+export fn symbol_set(name: [*c]const u8, value: f64) callconv(.c) c_int {
+    const key = std.mem.span(name);
+    if (isAns(key)) return 0;
+    _ = put(f64, &variables, key, value);
+    return 1;
 }
 
 export fn symbol_get(name: [*c]const u8) callconv(.c) f64 {
-    return variables.get(std.mem.span(name)) orelse 0.0;
+    const key = std.mem.span(name);
+    if (isAns(key)) return ans;
+    return variables.get(key) orelse 0.0;
 }
 
 export fn symbol_exists(name: [*c]const u8) callconv(.c) c_int {
-    return @intFromBool(variables.contains(std.mem.span(name)));
+    const key = std.mem.span(name);
+    return @intFromBool(isAns(key) or variables.contains(key));
 }
 
 export fn symbol_remove(name: [*c]const u8) callconv(.c) void {

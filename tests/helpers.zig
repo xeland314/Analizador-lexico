@@ -32,7 +32,7 @@ fn silenceProgramOutput() void {
 }
 
 /// Analiza `source` tal cual y devuelve el contexto final.
-/// is_sub_eval = 1 evita imprimir cada resultado durante los tests.
+/// is_sub_eval = 0: como en la consola (los resultados van a /dev/null).
 pub fn run(source: []const u8) !ParserContext {
     silenceProgramOutput();
     var buf: [2048]u8 = undefined;
@@ -41,7 +41,7 @@ pub fn run(source: []const u8) !ParserContext {
     const buffer = yy_scan_string(text.ptr) orelse return error.FlexError;
     defer yy_delete_buffer(buffer);
 
-    var ctx = ParserContext{ .last_result = 0, .is_sub_eval = 1, .nlines = 0, .skip = 0, .errors = 0 };
+    var ctx = ParserContext{ .last_result = 0, .is_sub_eval = 0, .nlines = 0, .skip = 0, .errors = 0 };
     if (yyparse(&ctx) != 0) return error.ParseError;
     return ctx;
 }

@@ -19,6 +19,13 @@ extern void yy_switch_to_buffer(YY_BUFFER_STATE buffer);
 extern YY_BUFFER_STATE lexer_current_buffer(void);
 extern int yyparse(ParserContext *ctx);
 
+int variable_set(const char *name, double value)
+{
+    if (symbol_set(name, value)) return 1;
+    fprintf(stderr, "%s%s es de solo lectura (último resultado)%s\n", PROJO, name, NORMAL);
+    return 0;
+}
+
 void function_define_from_text(const char *text)
 {
     char name[MAX_DEF], params[MAX_DEF];
@@ -61,7 +68,8 @@ double source_eval(const char *source, int is_sub_eval, int *errors)
 
     YY_BUFFER_STATE previous = lexer_current_buffer();
     YY_BUFFER_STATE buffer = yy_scan_string(text);
-    ParserContext ctx = { .last_result = 0, .is_sub_eval = is_sub_eval };
+    ParserContext ctx = { .is_sub_eval = is_sub_eval };
+    if (!is_sub_eval) ctx.last_result = symbol_get("ans");
     yyparse(&ctx);
     yy_delete_buffer(buffer);
     if (previous) yy_switch_to_buffer(previous);

@@ -178,7 +178,7 @@ static double loop_elements(const char *header, const char *body)
     }
 
     for (int i = 0; ok && i < count; i++) {
-        symbol_set(name, values[i]);
+        if (!variable_set(name, values[i])) break;
         if (!run_body(body, &last)) break;
     }
     free(values);

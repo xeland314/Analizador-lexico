@@ -86,6 +86,7 @@ static void tema_operadores(void)
     TITULO("Variables");
     ITEM("x = 10", "asignación; también +=  -=  *=  /=");
     ITEM("x++  ++x", "incremento (x-- y --x: decremento)");
+    ITEM("ans", "último resultado (solo lectura): 5 + 1, y luego ans * 2");
     NOTA("Una variable sin asignar vale 0. Comentarios: # texto #");
     EJ("r = 2   area = pi * r^2   5!   |-3|   sin(90º)");
 }

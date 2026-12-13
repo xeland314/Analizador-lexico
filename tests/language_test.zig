@@ -538,6 +538,20 @@ test "Número de argumentos incorrecto" {
     try expectApprox(10, "max(1,2,3,4,5,6,7,8,9,10)");
 }
 
+test "ans con cargar, y for con ans" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const dir = try tmp.dir.realpathAlloc(std.testing.allocator, ".");
+    defer std.testing.allocator.free(dir);
+    var buf: [1024]u8 = undefined;
+    try tmp.dir.writeFile(.{ .sub_path = "a.txt", .data = "# comentario #\nans_c = ans + 1\nans * 2" });
+    try expectApprox(14, try std.fmt.bufPrint(&buf, "6\ncargar(\"{s}/a.txt\")\nans", .{dir}));
+    try expectApprox(7, "ans_c");
+    // El for clásico se detiene en la primera asignación fallida.
+    const ctx = try h.run("6\nfor (ans = 0; ans < 9; ans++) { 1 }\nans\n");
+    try expect(h.approxEq(6, ctx.last_result));
+}
+
 test "Un negativo que se redondea a cero se muestra sin signo" {
     _ = try evaluate("decimales(2)");
     try expectFormat("0.00", -0.001);
