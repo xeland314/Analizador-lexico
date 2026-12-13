@@ -121,10 +121,23 @@ static double call_user_function(const char *name, const char *def, const ArgLis
 double function_call(const char *name, const ArgList *args)
 {
     double result;
+    if (args->count > MAX_ARGS) {
+        fprintf(stderr, "%s%s: demasiados argumentos (máximo %d)%s\n", PROJO, name, MAX_ARGS, NORMAL);
+        return NAN;
+    }
     if (evaluate_builtin(name, args->vals, args->count, &result)) return result;
 
     const char *def = function_get(name);
     if (def) return call_user_function(name, def, args);
 
+    if (builtin_exists(name) && !symbol_exists(name)) {
+        fprintf(stderr, "%s%s: no admite %d argumento%s%s\n", PROJO, name,
+                args->count, args->count == 1 ? "" : "s", NORMAL);
+        return NAN;
+    }
+    if (args->count == 0) {
+        fprintf(stderr, "%s%s() no es una función sin argumentos%s\n", PROJO, name, NORMAL);
+        return NAN;
+    }
     return symbol_get(name) * args->vals[0];
 }

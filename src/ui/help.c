@@ -96,6 +96,10 @@ static void tema_funciones(void)
     ITEM("Hiperbólicas", "sinh/senh, cosh, tanh, asinh/asenh, acosh, atanh");
     ITEM("Log y exp", "log/ln, log10, log2, exp");
     ITEM("Otras", "sqrt, cbrt, abs, gamma, hypot(x, y)");
+    ITEM("Redondeo", "floor, ceil, trunc, round(x), round(x, decimales)");
+    ITEM("Varios valores", "min(a, b, ...), max, gcd/mcd, lcm/mcm");
+    ITEM("Combinatoria", "nCr(n, r), nPr(n, r)");
+    ITEM("Azar", "random() en [0, 1), random(a, b) (o aleatorio)");
     NOTA("Los ángulos van en radianes; con º, ° o deg se pasan de grados.");
     TITULO("Funciones de usuario");
     ITEM("f(x) => cuerpo", "define f (también con ->). Varios parámetros:");

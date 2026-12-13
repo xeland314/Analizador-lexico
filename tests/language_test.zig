@@ -474,3 +474,11 @@ test "plot" {
     try expectApprox(5, "plot(pl_c, 0, 1)\n5");
     try expectApprox(5, "for (pl_i in [1, 2]) { plot(sin, 0, pl_i) }\n5");
 }
+
+// --- v3.4 ----------------------------------------------------------------------
+
+test "Número de argumentos incorrecto" {
+    const bad = [_][]const u8{ "max(1,2,3,4,5,6,7,8,9,10,11)", "floor(1, 2)", "random(5)", "ncr(5)", "sqrt()" };
+    for (bad) |src| try expect(std.math.isNan(try evaluate(src)));
+    try expectApprox(10, "max(1,2,3,4,5,6,7,8,9,10)");
+}

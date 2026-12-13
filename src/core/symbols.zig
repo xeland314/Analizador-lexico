@@ -1,5 +1,6 @@
 //! Tabla de símbolos (variables) y de funciones de usuario, exportadas a C.
 const std = @import("std");
+const builtin = @import("builtin");
 
 const allocator = std.heap.c_allocator;
 
@@ -34,6 +35,17 @@ export fn symbol_exists(name: [*c]const u8) callconv(.c) c_int {
 
 export fn symbol_remove(name: [*c]const u8) callconv(.c) void {
     if (variables.fetchRemove(std.mem.span(name))) |kv| allocator.free(kv.key);
+}
+
+/// Semilla del generador de random() (math_builtins.c).
+export fn system_entropy() callconv(.c) u64 {
+    if (builtin.os.tag == .wasi) {
+        // Directo a WASI: std.crypto arrastra importaciones que la página no ofrece.
+        var bytes: [8]u8 = undefined;
+        _ = std.os.wasi.random_get(&bytes, bytes.len);
+        return @bitCast(bytes);
+    }
+    return std.crypto.random.int(u64);
 }
 
 extern fn printf(format: [*:0]const u8, ...) c_int;

@@ -20,7 +20,7 @@ typedef struct {
 /** Argumentos ya evaluados de una llamada f(a, b, ...). */
 typedef struct {
     double vals[MAX_ARGS];
-    int count;
+    int count; /* MAX_ARGS + 1 si la llamada llevaba demasiados */
 } ArgList;
 
 #endif

@@ -169,6 +169,11 @@ Expr
     :   NUM
     |   ID                      { $$ = symbol_get($1); free($1); }
     |   ID '(' Args ')'         { $$ = ctx->skip ? 0 : function_call($1, &$3); free($1); }
+    |   ID '(' ')'              {
+            ArgList none = { .count = 0 };
+            $$ = ctx->skip ? 0 : function_call($1, &none);
+            free($1);
+        }
     |   HOF Args ')'            { $$ = ctx->skip ? 0 : higher_order_call($1, &$2); free($1); }
     |   ID INCDEC               { $$ = increment(ctx, $1, $2, 1); }
     |   INCDEC ID               { $$ = increment(ctx, $2, $1, 0); }
@@ -217,7 +222,8 @@ Args
     :   Expr                    { $$.vals[0] = $1; $$.count = 1; }
     |   Args ',' Expr           {
             $$ = $1;
-            if ($$.count < MAX_ARGS) $$.vals[$$.count++] = $3;
+            if ($$.count < MAX_ARGS) $$.vals[$$.count] = $3;
+            if ($$.count <= MAX_ARGS) $$.count++;
         }
     ;
 

@@ -108,6 +108,14 @@ test "Literales en otras bases" {
     try expectApprox(5 + 2, "b\"101\" + t\"2\"");
 }
 
+test "Funciones sin argumentos" {
+    const r = try evaluate("random()");
+    try expect(r >= 0 and r < 1);
+    try expectApprox(3, "max(1, 3, 2)");
+    try expect(std.math.isNan(try evaluate("no_existe_()")));
+    try expectApprox(5, "if (0) { random() } else { 5 }");
+}
+
 test "Constantes" {
     try expectApprox(std.math.pi, "pi");
     try expectApprox(std.math.e, "euler");
