@@ -126,6 +126,9 @@ FUNCDEF     {ID}{WS}"("{WS}{ID}({WS}","{WS}{ID})*{WS}")"{WS}("=>"|"->")[^\n]*
 HOF         (?i:deriv|integral|sum){WS}"("{WS}{ID}{WS}","
 PLOT        (?i:plot){WS}"("{WS}{ID}{WS}","
 
+/* Solo es un comando seguido de '(': "decimales" sigue valiendo como variable */
+DECIMALES   (?i:decimales){WS}"("
+
 /* cargar("archivo") */
 LOAD        (?i:cargar){WS}"("{WS}\"[^\"\n]*\"{WS}")"
 
@@ -138,6 +141,7 @@ LOAD        (?i:cargar){WS}"("{WS}\"[^\"\n]*\"{WS}")"
     /* --- Palabras reservadas --- */
 [Ee][Xx][Ii][Tt]|[Cc][Ll][Oo][Ss][Ee]|[Ee][Nn][Dd]     { return TK_EXIT; }
 [Ii][Nn][Ff][Oo]|[Hh][Ee][Ll][Pp]   { return TK_HELP; }
+{DECIMALES}                         { return TK_DECIMALS; }
 "tabla_de_valores"|"registro_de_valores"   { return TK_TABLE; }
 [Pp][Rr][Ii][Nn][Tt]                { return TK_PRINT; }
 [Pp][Rr][Ii][Nn][Tt][Ll][Ii][Nn][Ee]       { return TK_PRINTLINE; }

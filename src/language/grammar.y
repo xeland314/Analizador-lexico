@@ -50,12 +50,14 @@
     #include "math/builtins/math_builtins.h"
     #include "math/base_conversion/base_conv.h"
     #include "ui/colors.h"
+    #include "ui/format.h"
     #include "ui/help.h"
 
     int yylex(YYSTYPE *lval);
     void yyerror(ParserContext *ctx, const char *msg);
 
     static void   show_result(ParserContext *ctx, double value);
+    static void   set_decimals(double n);
     static void   print_value(ParserContext *ctx, double value);
     static double assign(ParserContext *ctx, char *name, int op, double value);
     static double increment(ParserContext *ctx, char *name, int delta, int postfix);
@@ -85,6 +87,7 @@
 %token ELSE      "else"
 %token ERROR     "símbolo no válido"
 %token DEGREES   "grados (º)"
+%token DECIMALS  "decimales"
 %token <real> NUM       "número"
 %token <id>   ID        "identificador"
 %token <id>   FUNCDEF   "definición de función"
@@ -152,6 +155,8 @@ Command
     :   TABLE                   { $$ = 0; if (!ctx->skip) symbol_print_table(); }
     |   HELP                    { $$ = 0; if (!ctx->skip) show_help(); }
     |   HELP ID                 { $$ = 0; if (!ctx->skip) show_help_topic($2); free($2); }
+    |   DECIMALS ')'            { $$ = 0; if (!ctx->skip) format_reset_decimals(); }
+    |   DECIMALS Expr ')'       { $$ = 0; if (!ctx->skip) set_decimals($2); }
     |   PRINTLINE '(' ')'       { $$ = 0; if (!ctx->skip) print_separator(); }
     |   PRINT '(' Expr ')'      { $$ = $3; if (!ctx->skip) print_value(ctx, $3); }
     |   CONV '(' Expr ')'       { $$ = 0; if (!ctx->skip) print_conversion($1, $3); }
@@ -335,18 +340,24 @@ void yyerror(ParserContext *ctx, const char *msg)
     }
 }
 
+static void set_decimals(double n)
+{
+    if (!format_set_decimals(n))
+        fprintf(stderr, "%sdecimales: se esperaba un entero de 0 a %d%s\n", PROJO, FORMAT_MAX_DECIMALS, NORMAL);
+}
+
 static void show_result(ParserContext *ctx, double value)
 {
-    ctx->last_result = value;
-    if (!ctx->is_sub_eval)
-        printf("%s\t>>\t%s%.16f%s\n", NAMARILLO, CAZUL, value, NORMAL);
+    if (ctx->is_sub_eval) ctx->last_result = value;
+    else                  print_value(ctx, value);
 }
 
 /* print() muestra el valor siempre, también dentro de funciones y bucles. */
 static void print_value(ParserContext *ctx, double value)
 {
+    char text[FORMAT_BUFFER];
     ctx->last_result = value;
-    printf("%s\t>>\t%s%.16f%s\n", NAMARILLO, CAZUL, value, NORMAL);
+    printf("%s\t>>\t%s%s%s\n", NAMARILLO, CAZUL, format_number(text, sizeof text, value), NORMAL);
 }
 
 /* op es '=' para la asignación simple o el operador de +=, -=, *=, /=. */

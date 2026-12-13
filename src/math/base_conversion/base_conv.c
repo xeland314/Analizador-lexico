@@ -5,6 +5,7 @@
 #include "base_conv.h"
 #include "math/romans/romans.h"
 #include "ui/colors.h"
+#include "ui/format.h"
 
 #define FRACTION_DIGITS 16
 
@@ -118,6 +119,7 @@ void print_conversion(int base, double num)
         return;
     }
     printf("%s\t%s:\t%s", NROJO, label(base), NORMAL);
-    if (base == 10) printf("%f\n", num);
+    char text[FORMAT_BUFFER];
+    if (base == 10) puts(format_number(text, sizeof text, num));
     else            print_in_base(num, base);
 }

@@ -141,6 +141,7 @@ static void tema_comandos(void)
     TITULO("Comandos");
     ITEM("print(expr)", "muestra un valor (útil dentro de for y funciones)");
     ITEM("printline()", "línea divisoria");
+    ITEM("decimales(n)", "muestra n decimales (0-16); decimales(): automático");
     ITEM("tabla_de_valores", "lista las variables (o registro_de_valores)");
     ITEM("cargar(\"archivo\")", "ejecuta un archivo como si se tecleara");
     ITEM("help [tema]", "esta ayuda (también info)");

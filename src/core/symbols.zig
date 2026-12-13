@@ -49,15 +49,19 @@ export fn system_entropy() callconv(.c) u64 {
 }
 
 extern fn printf(format: [*:0]const u8, ...) c_int;
+extern fn format_number(out: [*]u8, cap: usize, value: f64) [*:0]u8;
+
+fn printVariable(name: []const u8, value: f64) void {
+    var buf: [352]u8 = undefined; // FORMAT_BUFFER de ui/format.h
+    _ = printf("%.*s = %s\n", @as(c_int, @intCast(name.len)), name.ptr, format_number(&buf, buf.len, value));
+}
+
 
 /// Usa printf de C para compartir el mismo stdout (y su orden) que el resto del programa.
 export fn symbol_print_table() callconv(.c) void {
     _ = printf("\n--- Tabla de Símbolos ---\n");
     var it = variables.iterator();
-    while (it.next()) |entry| {
-        const name = entry.key_ptr.*;
-        _ = printf("%.*s = %.4f\n", @as(c_int, @intCast(name.len)), name.ptr, entry.value_ptr.*);
-    }
+    while (it.next()) |entry| printVariable(entry.key_ptr.*, entry.value_ptr.*);
 }
 
 /// Guarda la definición como "param1,param2|cuerpo" (terminada en NUL).

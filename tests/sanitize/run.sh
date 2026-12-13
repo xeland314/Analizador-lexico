@@ -25,6 +25,7 @@ SAN="-fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all 
     "$ROOT/src/math/builtins/math_builtins.c" \
     "$ROOT/src/math/base_conversion/base_conv.c" \
     "$ROOT/src/math/romans/romans.c" \
+    "$ROOT/src/ui/format.c" \
     "$ROOT/src/ui/help.c" \
     "$ROOT/tests/sanitize/driver.c" \
     "$OUT/symbols.o" -lm -o "$OUT/driver"

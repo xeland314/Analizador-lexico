@@ -9,6 +9,7 @@ const c_sources = [_][]const u8{
     "math/builtins/math_builtins.c",
     "math/base_conversion/base_conv.c",
     "math/romans/romans.c",
+    "ui/format.c",
     "ui/help.c",
 };
 

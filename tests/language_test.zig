@@ -477,8 +477,46 @@ test "plot" {
 
 // --- v3.4 ----------------------------------------------------------------------
 
+extern fn format_number(out: [*]u8, cap: usize, value: f64) [*:0]u8;
+
+fn expectFormat(expected: []const u8, value: f64) !void {
+    var buf: [352]u8 = undefined;
+    try std.testing.expectEqualStrings(expected, std.mem.span(format_number(&buf, buf.len, value)));
+}
+
+test "Formato de los números y decimales(n)" {
+    try expectFormat("4", 4);
+    try expectFormat("0.333333333333333", 1.0 / 3.0);
+    try expectFormat("0.3", 0.1 + 0.2);
+    try expectFormat("0", -0.0);
+    try expectFormat("2432902008176640000", 2432902008176640000); // 20!
+    try expectFormat("1e+30", 1e30);
+    try expectFormat("inf", std.math.inf(f64));
+    try expectFormat("nan", -std.math.nan(f64));
+
+    _ = try evaluate("decimales(2)");
+    try expectFormat("3.14", std.math.pi);
+    try expectFormat("4.00", 4);
+    // Valores no válidos: mensaje y no cambia nada. En una rama no elegida, tampoco.
+    _ = try evaluate("decimales(-1)\ndecimales(1.5)\ndecimales(99)\ndecimales(0/0)\nif (0) { decimales(5) }");
+    try expectFormat("3.14", std.math.pi);
+    _ = try evaluate("decimales(0)");
+    try expectFormat("3", std.math.pi);
+    _ = try evaluate("decimales()");
+    try expectFormat("3.14159265358979", std.math.pi);
+    // Sin paréntesis sigue siendo un nombre de variable.
+    try expectApprox(3, "decimales = 3\ndecimales");
+}
+
 test "Número de argumentos incorrecto" {
     const bad = [_][]const u8{ "max(1,2,3,4,5,6,7,8,9,10,11)", "floor(1, 2)", "random(5)", "ncr(5)", "sqrt()" };
     for (bad) |src| try expect(std.math.isNan(try evaluate(src)));
     try expectApprox(10, "max(1,2,3,4,5,6,7,8,9,10)");
+}
+
+test "Un negativo que se redondea a cero se muestra sin signo" {
+    _ = try evaluate("decimales(2)");
+    try expectFormat("0.00", -0.001);
+    try expectFormat("-0.01", -0.01);
+    _ = try evaluate("decimales()");
 }
