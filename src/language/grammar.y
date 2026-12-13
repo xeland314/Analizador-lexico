@@ -66,6 +66,10 @@
 %define api.pure full
 %define api.token.prefix {TK_}
 %define parse.error verbose
+/* LAC: comprueba que el siguiente token encaja ANTES de las reducciones por
+   defecto. Sin esto, "x = 1 ++ 2" asignaría x (o "1 ++ 2" mostraría 1) y solo
+   después daría el error. */
+%define parse.lac full
 %parse-param { ParserContext *ctx }
 %expect 0
 
@@ -128,13 +132,19 @@
 
 %%
 
+Input
+    :   Program
+    |   Program LineBody    { ctx->nlines++; } /* última línea sin '\n' */
+    ;
+
 Program
     :   %empty
     |   Program Line
     ;
 
 Line
-    :   LineBody '\n'   { ctx->nlines++; }
+    :   '\n'            { ctx->nlines++; }
+    |   LineBody '\n'   { ctx->nlines++; }
     /* Un error dentro de una rama no elegida (if/?:) descarta la regla que
        debía restar su ctx->skip: al recuperarse, ya no queda ninguna abierta. */
     |   error '\n'      { ctx->nlines++; ctx->errors++; ctx->skip = 0; yyerrok; }
@@ -142,8 +152,7 @@ Line
     ;
 
 LineBody
-    :   %empty
-    |   Assignment      { ctx->last_result = $1; }
+    :   Assignment      { ctx->last_result = $1; }
     |   Expr            { show_result(ctx, $1); }
     |   Command
     ;

@@ -477,6 +477,15 @@ test "plot" {
 
 // --- v3.4 ----------------------------------------------------------------------
 
+test "Una línea con error no tiene efectos" {
+    try expectApprox(7, "7\n1 ++ 2"); // antes mostraba 1 y luego el error
+    try expectApprox(4, "ef_x = 4\nef_x = 1 ++ 2\nef_x");
+    // La última línea vale aunque no acabe en salto de línea.
+    const ctx = try h.run("1\n2 + 2");
+    try expect(h.approxEq(4, ctx.last_result));
+    try expectEqual(@as(c_int, 2), ctx.nlines);
+}
+
 extern fn format_number(out: [*]u8, cap: usize, value: f64) [*:0]u8;
 
 fn expectFormat(expected: []const u8, value: f64) !void {
