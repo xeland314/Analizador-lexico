@@ -88,6 +88,7 @@
 %token ERROR     "símbolo no válido"
 %token DEGREES   "grados (º)"
 %token DECIMALS  "decimales"
+%token <id>   HELP_TOPIC "tema de ayuda"
 %token <real> NUM       "número"
 %token <id>   ID        "identificador"
 %token <id>   FUNCDEF   "definición de función"
@@ -154,7 +155,7 @@ LineBody
 Command
     :   TABLE                   { $$ = 0; if (!ctx->skip) symbol_print_table(); }
     |   HELP                    { $$ = 0; if (!ctx->skip) show_help(); }
-    |   HELP ID                 { $$ = 0; if (!ctx->skip) show_help_topic($2); free($2); }
+    |   HELP_TOPIC              { $$ = 0; if (!ctx->skip) show_help_topic($1); free($1); }
     |   DECIMALS ')'            { $$ = 0; if (!ctx->skip) format_reset_decimals(); }
     |   DECIMALS Expr ')'       { $$ = 0; if (!ctx->skip) set_decimals($2); }
     |   PRINTLINE '(' ')'       { $$ = 0; if (!ctx->skip) print_separator(); }

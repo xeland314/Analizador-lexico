@@ -508,6 +508,21 @@ test "Formato de los números y decimales(n)" {
     try expectApprox(3, "decimales = 3\ndecimales");
 }
 
+test "help con palabras reservadas, operadores y funciones" {
+    const words = [_][:0]const u8{ "for", "BIN", "rom", "if", "print", "exit", "pi", "+", "%", "=>", "sin", "nCr", "plot", "help", "for(" };
+    var buf: [64]u8 = undefined;
+    for (words) |w| {
+        try expectEqual(@as(c_int, 1), show_help_topic(w));
+        const ctx = try h.run(try std.fmt.bufPrint(&buf, "help {s}\n", .{w}));
+        try expectEqual(@as(c_int, 0), ctx.errors);
+    }
+    try expectEqual(@as(c_int, 0), show_help_topic(" "));
+    try expectEqual(@as(c_int, 0), show_help_topic("z" ** 60));
+    try expectApprox(2, "if (1) { help for; 2 }");
+    try expectApprox(2, "if (1) { help }\n2");
+    try expectApprox(3, "helper = 3\nhelper");
+}
+
 test "Número de argumentos incorrecto" {
     const bad = [_][]const u8{ "max(1,2,3,4,5,6,7,8,9,10,11)", "floor(1, 2)", "random(5)", "ncr(5)", "sqrt()" };
     for (bad) |src| try expect(std.math.isNan(try evaluate(src)));

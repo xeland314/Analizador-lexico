@@ -74,6 +74,13 @@ static void loop_discard(void)
     loop.text = NULL;
 }
 
+/* "help   tema" -> "tema" */
+static char *help_topic(const char *text)
+{
+    text += strcspn(text, " \t");
+    return strdup(text + strspn(text, " \t"));
+}
+
 /* "cargar ( \"ruta\" )" -> "ruta" */
 static char *quoted_path(const char *text)
 {
@@ -126,6 +133,10 @@ FUNCDEF     {ID}{WS}"("{WS}{ID}({WS}","{WS}{ID})*{WS}")"{WS}("=>"|"->")[^\n]*
 HOF         (?i:deriv|integral|sum){WS}"("{WS}{ID}{WS}","
 PLOT        (?i:plot){WS}"("{WS}{ID}{WS}","
 
+/* help tema: admite también palabras reservadas y operadores (help for, help +) */
+AYUDA       (?i:help|info)
+TEMA        {AYUDA}[ \t]+[^ \t\r\n;}#]+
+
 /* Solo es un comando seguido de '(': "decimales" sigue valiendo como variable */
 DECIMALES   (?i:decimales){WS}"("
 
@@ -140,7 +151,8 @@ LOAD        (?i:cargar){WS}"("{WS}\"[^\"\n]*\"{WS}")"
 
     /* --- Palabras reservadas --- */
 [Ee][Xx][Ii][Tt]|[Cc][Ll][Oo][Ss][Ee]|[Ee][Nn][Dd]     { return TK_EXIT; }
-[Ii][Nn][Ff][Oo]|[Hh][Ee][Ll][Pp]   { return TK_HELP; }
+{AYUDA}                             { return TK_HELP; }
+{TEMA}                              { lval->id = help_topic(yytext); return lval->id ? TK_HELP_TOPIC : TK_ERROR; }
 {DECIMALES}                         { return TK_DECIMALS; }
 "tabla_de_valores"|"registro_de_valores"   { return TK_TABLE; }
 [Pp][Rr][Ii][Nn][Tt]                { return TK_PRINT; }

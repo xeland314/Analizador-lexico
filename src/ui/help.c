@@ -5,11 +5,13 @@
  * `help <tema>` muestra el detalle de uno (basta un prefijo: `help op`) y
  * `help todo` todos seguidos. Cada línea cabe en 80 columnas.
  */
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
 #include "ui/help.h"
 #include "ui/colors.h"
+#include "math/builtins/math_builtins.h"
 
 #define TITULO(t)         printf("%s%s%s\n", CCELESTE, t, NORMAL)
 #define ITEM(k, fmt, ...) do { clave(k); printf(fmt "\n", ##__VA_ARGS__); } while (0)
@@ -198,6 +200,40 @@ static void lista_de_temas(void)
         printf("  %s%-11s%s %s\n", NAMARILLO, TEMAS[i].nombre, NORMAL, TEMAS[i].descripcion);
 }
 
+/* Palabras del lenguaje que llevan a un tema: help for, help bin, help +...
+   Entre espacios y en minúsculas. */
+static const struct { const char *tema, *palabras; } PALABRAS[] = {
+    { "bases", " convertir convert cambio_de_base bin trn ctn ptl qui quin snr hpt hep"
+               " oct nnr nnl dec hxl hxd hex pi euler " },
+    { "romanos", " rom " },
+    { "operadores", " + - * / % ^ ! = += -= *= /= ++ -- == != < <= > >= && || ? : ?: ( ) [ ] |"
+                    " xor nor deg º ° ans " },
+    { "funciones", " => -> " },
+    { "control", " if else for in { " },
+    { "calculo", " deriv integral sum plot " },
+    { "comandos", " print printline tabla_de_valores registro_de_valores cargar decimales"
+                  " help info exit close end " },
+};
+
+/* Tema en el que se explica `word`, o NULL. Vale también "sin(" o "for(". */
+static const char *topic_of_word(const char *word)
+{
+    char key[40];
+    size_t n = 1;
+    key[0] = ' ';
+    for (; *word && n < sizeof key - 2; word++) {
+        if (*word == '(' && n > 1) break;
+        key[n++] = (char)tolower((unsigned char)*word);
+    }
+    key[n] = '\0';
+    if (builtin_exists(key + 1)) return "funciones";
+    key[n++] = ' ';
+    key[n] = '\0';
+    for (size_t i = 0; n > 2 && i < sizeof PALABRAS / sizeof *PALABRAS; i++)
+        if (strstr(PALABRAS[i].palabras, key)) return PALABRAS[i].tema;
+    return NULL;
+}
+
 /* --- Puntos de entrada ------------------------------------------------------ */
 
 void show_help(void)
@@ -222,6 +258,8 @@ const char *help_topic_name(size_t i)
 
 int show_help_topic(const char *topic)
 {
+    const char *related = topic_of_word(topic);
+    if (related) topic = related;
     size_t len = strlen(topic);
     if (strcasecmp(topic, "todo") == 0 || strcasecmp(topic, "all") == 0) {
         for (size_t i = 0; i < NTEMAS; i++) {
