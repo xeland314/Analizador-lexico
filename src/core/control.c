@@ -9,6 +9,7 @@
 #include "core/functions.h"
 #include "core/symbols.h"
 #include "ui/colors.h"
+#include "ui/format.h"
 
 #define MAX_LOAD_DEPTH 16          /* cargar() dentro de cargar() */
 #define MAX_FILE_SIZE  (1 << 20)   /* 1 MiB */
@@ -262,7 +263,8 @@ static char *read_file(const char *path)
     return data;
 }
 
-int load_file(const char *path, int is_sub_eval)
+/* Devuelve 0 si no se pudo ejecutar; en *errors, las líneas con errores. */
+static int run_source_file(const char *path, int is_sub_eval, int *errors)
 {
     /* Archivos que se están cargando ahora mismo (cargar dentro de cargar). */
     static const char *loading[MAX_LOAD_DEPTH];
@@ -286,15 +288,27 @@ int load_file(const char *path, int is_sub_eval)
     }
 
     loading[depth++] = path;
-    int errors = 0;
     /* Lo que define el archivo es global aunque se cargue desde una función. */
     symbol_scope_push_global();
-    source_eval(source, is_sub_eval, &errors);
+    source_eval(source, is_sub_eval, errors);
     symbol_scope_pop();
     depth--;
     free(source);
+    return 1;
+}
 
-    printf("%sArchivo cargado:%s %s%s\n", NVERDE, NORMAL, path,
-           errors ? " (con errores)" : "");
+int run_script(const char *path)
+{
+    int errors = 0;
+    return run_source_file(path, EVAL_SESSION, &errors) && errors == 0;
+}
+
+int load_file(const char *path, int is_sub_eval)
+{
+    int errors = 0;
+    if (!run_source_file(path, is_sub_eval, &errors)) return 0;
+    if (!format_is_plain())
+        printf("%sArchivo cargado:%s %s%s\n", NVERDE, NORMAL, path,
+               errors ? " (con errores)" : "");
     return 1;
 }

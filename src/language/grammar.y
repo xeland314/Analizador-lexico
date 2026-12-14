@@ -399,6 +399,10 @@ static void print_value(ParserContext *ctx, double value)
 {
     char text[FORMAT_BUFFER];
     ctx->last_result = value;
+    if (format_is_plain()) {
+        printf("%s\n", format_number(text, sizeof text, value));
+        return;
+    }
     printf("%s\t>>\t%s%s%s\n", NAMARILLO, CAZUL, format_number(text, sizeof text, value), NORMAL);
 }
 

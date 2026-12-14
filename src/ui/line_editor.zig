@@ -19,7 +19,8 @@ const builtin = @import("builtin");
 
 pub const max_line = 1024;
 pub const max_history = 256;
-const prompt = "\x1b[1;36m›\x1b[0m ";
+const prompt = "› ";
+const prompt_style = "\x1b[1;36m";
 
 // ---------------------------------------------------------------------------
 // Historial
@@ -563,13 +564,14 @@ fn writeOut(bytes: []const u8) void {
     std.fs.File.stdout().writeAll(bytes) catch {};
 }
 
+extern fn colors_enabled() c_int; // NO_COLOR, --no-color (ui/colors.c)
+
 var use_color: ?bool = null;
 
 fn colorEnabled() bool {
     if (use_color == null) {
-        const no_color = std.posix.getenv("NO_COLOR");
         const term = std.posix.getenv("TERM") orelse "";
-        use_color = (no_color == null or no_color.?.len == 0) and !std.mem.eql(u8, term, "dumb");
+        use_color = colors_enabled() != 0 and !std.mem.eql(u8, term, "dumb");
     }
     return use_color.?;
 }
@@ -578,11 +580,14 @@ fn refresh(ed: *const Editor) void {
     // Cada byte puede llevar como mucho un color y un reset alrededor.
     var out: [max_line * 12 + 64]u8 = undefined;
     var w = std.Io.Writer.fixed(&out);
-    w.writeAll("\r" ++ prompt) catch return;
-    if (colorEnabled())
-        highlight(&w, ed.line()) catch return
-    else
+    w.writeAll("\r") catch return;
+    if (colorEnabled()) {
+        paint(&w, prompt_style, prompt) catch return;
+        highlight(&w, ed.line()) catch return;
+    } else {
+        w.writeAll(prompt) catch return;
         w.writeAll(ed.line()) catch return;
+    }
     w.writeAll("\x1b[K") catch return;
     const back = displayWidth(ed.line()[ed.cursor..]);
     if (back > 0) w.print("\x1b[{d}D", .{back}) catch return;
@@ -772,5 +777,5 @@ export fn line_editor_is_interactive() callconv(.c) c_int {
 
 /// Ancho del prompt en columnas (para alinear el ^ de los errores).
 export fn line_editor_prompt_width() callconv(.c) c_int {
-    return @intCast(displayWidth("› "));
+    return @intCast(displayWidth(prompt));
 }

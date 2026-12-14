@@ -1,5 +1,8 @@
 const std = @import("std");
 
+/// Versión en desarrollo. Los releases la fijan desde la etiqueta con -Dversion.
+const dev_version = "3.5-dev";
+
 /// Fuentes C escritas a mano (rutas relativas a src/).
 const c_sources = [_][]const u8{
     "core/functions.c",
@@ -9,6 +12,7 @@ const c_sources = [_][]const u8{
     "math/builtins/math_builtins.c",
     "math/base_conversion/base_conv.c",
     "math/romans/romans.c",
+    "ui/colors.c",
     "ui/format.c",
     "ui/help.c",
 };
@@ -57,6 +61,7 @@ fn addCalculator(b: *std.Build, step: *std.Build.Step.Compile, gen: Generated, s
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{ .default_target = .{ .cpu_model = .native } });
     const optimize = b.standardOptimizeOption(.{});
+    const version = b.option([]const u8, "version", "Versión que muestra --version") orelse dev_version;
     const is_wasm = target.result.cpu.arch == .wasm32;
 
     const gen = generate(b);
@@ -88,6 +93,7 @@ pub fn build(b: *std.Build) void {
     addCalculator(b, exe, gen, symbols);
     exe.addObject(editor);
     exe.addCSourceFile(.{ .file = b.path("src/main.c"), .flags = &c_flags });
+    exe.root_module.addCMacro("CALC_VERSION", b.fmt("\"{s}\"", .{version}));
     if (is_wasm) {
         exe.rdynamic = true;
         exe.entry = .disabled;

@@ -1,8 +1,10 @@
-.TH CALCULADORA 1 "diciembre 2026" "calculadora 3.4" "Manual de usuario"
+.TH CALCULADORA 1 "diciembre 2026" "calculadora @VERSION@" "Manual de usuario"
 .SH NOMBRE
 calculadora \- reconocedor de expresiones matemáticas
 .SH SINOPSIS
 .B calculadora
+.RI [ opciones ]
+.RI [ archivo ...]
 .br
 .B calculadora
 .RI < archivo
@@ -13,6 +15,25 @@ usuario, bloques, condicionales, bucles \fBfor\fR, cálculo numérico y
 gráficas ASCII. Escriba \fBhelp\fR dentro del programa para ver un resumen y la
 lista de temas, y \fBhelp\fR \fItema\fR (por ejemplo \fBhelp bases\fR o
 \fBhelp todo\fR) para el detalle.
+.SH OPCIONES
+Sin archivos ni \fB\-e\fR lee de la terminal o de la entrada estándar. Los
+archivos y las expresiones se ejecutan en orden y en la misma sesión.
+.TP
+.BI \-e " expresión"
+Evalúa la expresión y muestra solo el resultado, sin colores ni adornos. Se
+puede repetir.
+.TP
+.B \-\-no\-color
+Sin colores.
+.TP
+.BR \-V ", " \-\-version
+Muestra la versión.
+.TP
+.BR \-h ", " \-\-help
+Muestra un resumen de las opciones.
+.SH CÓDIGO DE SALIDA
+1 si hubo errores de sintaxis en un archivo o en \fB\-e\fR, o no se pudo leer un
+archivo; 2 si las opciones no son válidas.
 .SH EJEMPLOS
 .nf
 2 + 3 * 4
@@ -32,7 +53,7 @@ exit
 En una terminal: flechas para mover el cursor y recorrer el historial,
 \fBTab\fR para autocompletar, \fBCtrl\-A\fR/\fBCtrl\-E\fR inicio y fin,
 \fBCtrl\-U\fR/\fBCtrl\-K\fR/\fBCtrl\-W\fR para borrar, \fBCtrl\-L\fR limpia
-la pantalla, \fBCtrl\-C\fR cancela la línea y \fBCtrl\-D\fR sale.
+la pantalla, \fBCtrl\-C\fR cancela la línea (y el bloque, \fBfor\fR o función a medias) y \fBCtrl\-D\fR sale.
 .SH ENTORNO
 .TP
 .B CALC_HISTORY
@@ -42,7 +63,7 @@ Archivo de historial (por defecto \fI~/.calc_history\fR). Vacío: no se guarda.
 Máximo de llamadas a funciones de usuario por línea (por defecto 10000000).
 .TP
 .B NO_COLOR
-Si tiene valor, no se colorea la línea mientras se escribe.
+Si tiene valor, no se usan colores.
 .SH ARCHIVOS
 .TP
 .I ~/.calc_history
