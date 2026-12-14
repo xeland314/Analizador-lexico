@@ -191,13 +191,15 @@ static void tema_teclado(void)
 
 static void tema_novedades(void)
 {
-    TITULO("Novedades de la v3.4");
-    NOTA("- Salida limpia (5, no 5.0000); decimales(n) la ajusta; ans = último.");
-    NOTA("- floor, ceil, round, min, max, gcd, lcm, nCr, nPr y random.");
-    NOTA("- Variables locales en funciones: ya no crean globales (cambio).");
-    NOTA("- Funciones de varias líneas; CALC_MAX_CALLS limita las llamadas.");
-    NOTA("- 1 ++ 2 ya no muestra 1 (ni asigna) antes de dar el error.");
-    NOTA("- help admite palabras del lenguaje: help for, help bin, help +.");
+    TITULO("Novedades de la v3.5");
+    NOTA("- break y continue en for, y return en funciones (cambio: son palabras");
+    NOTA("  reservadas, ya no sirven como nombres).");
+    NOTA("- Expresiones en sum, plot, deriv e integral: sum(i, 1, 10, i^2),");
+    NOTA("  plot(x^2 - 1, -2, 2).");
+    NOTA("- Ctrl-R busca en el historial; Ctrl-C abandona un bloque a medias.");
+    NOTA("- Las líneas más largas que la terminal se editan bien, y se pueden");
+    NOTA("  pegar varias a la vez.");
+    NOTA("- Opciones: calculadora -e '2 + 2', archivo, --version, --no-color.");
 }
 
 static const struct {

@@ -1,6 +1,6 @@
 # Plan de trabajo
 
-Ideas y pendientes tras la v3.4. Cada punto indica el problema o la
+Ideas y pendientes tras la v3.5. Cada punto indica el problema o la
 motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
 **M** (un día), **L** (varios días).
 

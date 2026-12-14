@@ -531,7 +531,7 @@ literalB = 1.02957670928772
 
 ## Changelog
 
-### Sin publicar
+### v3.5 — break, return, expresiones en sum y plot, y consola
 
 - Opciones: `-e EXPRESIÓN`, archivos como argumento, `--version`, `--help` y `--no-color`. `NO_COLOR` quita ahora todos los colores.
 - `break` y `continue` en `for`, y `return` en funciones. **Cambio incompatible:** las tres palabras pasan a ser reservadas (en mayúsculas o minúsculas) y ya no sirven como nombres de variable o de función.
