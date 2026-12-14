@@ -2,15 +2,30 @@
 const std = @import("std");
 const builtin = @import("builtin");
 
+/// Debe coincidir con Value de src/core/value.h.
+pub const Value = extern struct {
+    number: f64 = 0,
+    list: ?*List = null,
+
+    /// Los elementos; un número es una lista de uno.
+    pub fn items(v: *const Value) []const f64 {
+        const list = v.list orelse return @as(*const [1]f64, &v.number);
+        const first: [*]const f64 = @ptrFromInt(@intFromPtr(list) + std.mem.alignForward(usize, @sizeOf(List), @alignOf(f64)));
+        return first[0..list.count];
+    }
+};
+
+const List = extern struct { refs: c_int, count: usize, cap: usize };
+
 /// Debe coincidir con ParserContext de src/core/context.h.
 pub const ParserContext = extern struct {
-    last_result: f64,
+    last_result: Value = .{},
     is_sub_eval: c_int,
     nlines: c_int,
     skip: c_int,
     errors: c_int,
     jump: c_int = 0,
-    jump_value: f64 = 0,
+    jump_value: Value = .{},
     in_loop: c_int = 0,
     in_function: c_int = 0,
 };
@@ -48,7 +63,7 @@ pub fn run(source: []const u8) !ParserContext {
     const buffer = yy_scan_string(text.ptr) orelse return error.FlexError;
     defer yy_delete_buffer(buffer);
 
-    var ctx = ParserContext{ .last_result = 0, .is_sub_eval = 0, .nlines = 0, .skip = 0, .errors = 0 };
+    var ctx = ParserContext{ .is_sub_eval = 0, .nlines = 0, .skip = 0, .errors = 0 };
     if (yyparse(&ctx) != 0) return error.ParseError;
     return ctx;
 }
@@ -57,7 +72,21 @@ pub fn run(source: []const u8) !ParserContext {
 pub fn evaluate(input: []const u8) !f64 {
     var buf: [2048]u8 = undefined;
     const source = try std.fmt.bufPrint(&buf, "{s}\nexit\n", .{input});
-    return (try run(source)).last_result;
+    return (try run(source)).last_result.number; // NaN si es una lista
+}
+
+/// Como expectApprox, cuando el resultado es una lista.
+pub fn expectList(expected: []const f64, input: []const u8) !void {
+    var buf: [2048]u8 = undefined;
+    const ctx = try run(try std.fmt.bufPrint(&buf, "{s}\nexit\n", .{input}));
+    const got = ctx.last_result.items();
+    const same = got.len == expected.len and for (got, expected) |g, e| {
+        if (!approxEq(e, g)) break false;
+    } else true;
+    if (!same) {
+        std.debug.print("\"{s}\": esperado {any}, obtenido {any}\n", .{ input, expected, got });
+        return error.TestExpectedList;
+    }
 }
 
 pub fn approxEq(expected: f64, got: f64) bool {

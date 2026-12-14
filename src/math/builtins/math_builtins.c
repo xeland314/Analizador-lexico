@@ -257,6 +257,13 @@ int builtin_exists(const char *name)
     return 0;
 }
 
+int builtin_is_variadic(const char *name)
+{
+    for (size_t i = 0; i < sizeof BUILTINS / sizeof *BUILTINS; i++)
+        if (BUILTINS[i].arity == -1 && matches(name, BUILTINS[i].names)) return 1;
+    return 0;
+}
+
 const char *builtin_names_at(size_t i)
 {
     return i < sizeof BUILTINS / sizeof *BUILTINS ? BUILTINS[i].names : NULL;

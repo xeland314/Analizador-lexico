@@ -16,9 +16,11 @@ void function_define_from_text(const char *text);
 
 /**
  * Evalúa name(args...): primero las funciones predefinidas, luego las de
- * usuario y, si `name` es una variable, la multiplicación implícita x(n) = x*n.
+ * usuario, luego las de listas (lists.h: así no cambian un programa que ya
+ * definía su propia `media`) y, si `name` es una variable, la multiplicación
+ * implícita x(n) = x*n. Los argumentos siguen siendo de quien llama.
  */
-double function_call(const char *name, const ArgList *args);
+Value function_call(const char *name, const ArgList *args);
 
 /**
  * Evalúa `source` con la variable local `var` (NULL: sin ella) igual a
@@ -27,7 +29,7 @@ double function_call(const char *name, const ArgList *args);
  * Suma a *errors los errores de `source`.
  * @return el valor, o NAN si hubo errores o se superó un límite.
  */
-double expression_eval(const char *name, const char *source, const char *var, double value, int *errors);
+Value expression_eval(const char *name, const char *source, const char *var, double value, int *errors);
 
 /** ¿Se abandonó ya la línea (por un límite o un error, con su mensaje)? */
 int function_aborted(void);
@@ -39,20 +41,27 @@ void function_budget_reset(void);
  * Asigna una variable (ver symbol_set) y avisa si es de solo lectura.
  * @return 1 si se asignó.
  */
-int variable_set(const char *name, double value);
+int variable_set(const char *name, const Value *value);
+
+/**
+ * name[index] = value, o con el operador `op` (ver value_set_item). Avisa si
+ * no se puede.
+ * @return 1 si se asignó.
+ */
+int variable_set_item(const char *name, Value index, int op, Value value, double *old, double *now);
 
 /**
  * Analiza y ejecuta `source` (una o varias líneas) con un yyparse anidado,
  * como si se hubiera tecleado. `is_sub_eval` es un valor EVAL_* (ver
  * context.h). Suma a *errors (si no es NULL) las líneas con errores.
- * @return el último valor calculado.
  */
-double source_eval(const char *source, int is_sub_eval, int *errors);
+void source_eval(const char *source, int is_sub_eval, int *errors);
 
 /**
  * Como source_eval, con el contexto que prepara quien llama (is_sub_eval,
  * in_loop, in_function). Al volver, ctx tiene el resultado, las líneas con
- * errores y el salto (break, continue o return) que quedó pendiente.
+ * errores y el salto (break, continue o return) que quedó pendiente; hay que
+ * soltarlo con context_release.
  */
 void source_run(const char *source, ParserContext *ctx);
 

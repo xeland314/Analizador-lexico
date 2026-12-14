@@ -28,6 +28,9 @@ int evaluate_builtin(const char *name, const double *args, int count, double *ou
  */
 int builtin_exists(const char *name);
 
+/** ¿Acepta cualquier cantidad de argumentos (min, max, gcd, lcm)? */
+int builtin_is_variadic(const char *name);
+
 /**
  * Alias de la i-ésima función predefinida, separados por '|' ("sin|sen"),
  * o NULL al pasar del final. Un nombre con varias aridades aparece en varias

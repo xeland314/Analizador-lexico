@@ -35,28 +35,30 @@ static int pass_return(ParserContext *ctx, const ParserContext *inner)
 {
     if (inner->jump != JUMP_RETURN) return 0;
     ctx->jump = JUMP_RETURN;
-    ctx->jump_value = inner->jump_value;
+    ctx->jump_value = value_copy(&inner->jump_value);
     return 1;
 }
 
-/* Evalúa un trozo de la cabecera; 0 si hay que parar el bucle. */
-static int eval_piece(ParserContext *ctx, const char *text, double *value)
+/* Evalúa un trozo de la cabecera; 0 (y *value sin nada que liberar) si hay que
+   parar el bucle. */
+static int eval_piece(ParserContext *ctx, const char *text, Value *value)
 {
     /* Sin in_loop: la cabecera no es parte del cuerpo de ningún for. */
     ParserContext piece = { .is_sub_eval = EVAL_BODY, .in_function = ctx->in_function };
     source_run(text, &piece);
-    *value = piece.last_result;
+    int ok = piece.errors == 0 && !pass_return(ctx, &piece);
+    *value = ok ? value_copy(&piece.last_result) : value_number(0);
+    context_release(&piece);
     if (piece.errors) {
         report("for detenido: error en la cabecera: ", text);
         loop_aborting = 1;
-        return 0;
     }
-    return !pass_return(ctx, &piece);
+    return ok;
 }
 
 /* Una iteración del cuerpo; 0 si hay que parar el bucle. *last solo cambia si
    la vuelta llega al final: el valor de una cortada a medias no significa nada. */
-static int run_body(ParserContext *ctx, const char *body, double *last)
+static int run_body(ParserContext *ctx, const char *body, Value *last)
 {
     if (loop_aborting) return 0;
     if (++loop_iterations > LOOP_MAX_ITERATIONS) {
@@ -68,36 +70,56 @@ static int run_body(ParserContext *ctx, const char *body, double *last)
     if (text_is_blank(body + 1, body + strlen(body) - 1)) return 1;
     ParserContext turn = { .is_sub_eval = EVAL_BODY, .in_loop = 1, .in_function = ctx->in_function };
     source_run(body, &turn);
+    int stop = 1;
     if (turn.errors) {
         report("for detenido: error en el cuerpo", NULL);
         loop_aborting = 1;
-        return 0;
+    } else if (turn.jump != JUMP_BREAK && !pass_return(ctx, &turn)) {
+        stop = loop_aborting;
+        if (turn.jump == JUMP_NONE) {
+            value_release(*last);
+            *last = value_copy(&turn.last_result);
+        }
     }
-    if (turn.jump == JUMP_BREAK || pass_return(ctx, &turn)) return 0;
-    if (turn.jump == JUMP_NONE) *last = turn.last_result;
-    return !loop_aborting;
+    context_release(&turn);
+    return !stop;
 }
 
 /* for (init; cond; paso) { ... } — cualquier parte puede ir vacía. */
-static double loop_classic(ParserContext *ctx, const char *init, const char *cond, const char *step, const char *body)
+static Value loop_classic(ParserContext *ctx, const char *init, const char *cond, const char *step, const char *body)
 {
-    double last = 0, value;
-    if (*init && !eval_piece(ctx, init, &value)) return last;
+    Value last = value_number(0), value;
+    if (*init) {
+        if (!eval_piece(ctx, init, &value)) return last;
+        value_release(value);
+    }
     for (;;) {
-        if (*cond) {
-            if (!eval_piece(ctx, cond, &value)) break;
-            if (value == 0) break;
-        }
+        if (*cond && (!eval_piece(ctx, cond, &value) || !value_truth(value))) break;
         if (!run_body(ctx, body, &last)) break;
-        if (*step && !eval_piece(ctx, step, &value)) break;
+        if (*step) {
+            if (!eval_piece(ctx, step, &value)) break;
+            value_release(value);
+        }
     }
     return last;
 }
 
-/* for (x in [a, b, c]) { ... } — la lista se evalúa entera antes de empezar. */
-static double loop_elements(ParserContext *ctx, const char *header, const char *body)
+/* La lista de un for puede ocupar varias líneas, pero en una expresión un salto
+   de línea solo vale entre llaves: los demás pasan a ser espacios. */
+static void join_lines(char *s)
 {
-    double last = 0;
+    int braces = 0;
+    for (; *s; s++) {
+        braces += (*s == '{') - (*s == '}');
+        if (*s == '\n' && braces <= 0) *s = ' ';
+    }
+}
+
+/* for (x in lista) { ... } — la lista se evalúa entera antes de empezar, y
+   cambiarla en el cuerpo no altera las vueltas. */
+static Value loop_elements(ParserContext *ctx, const char *header, const char *body)
+{
+    Value last = value_number(0);
     const char *s = header;
     while (isspace((unsigned char)*s)) s++;
 
@@ -109,57 +131,37 @@ static double loop_elements(ParserContext *ctx, const char *header, const char *
     while (isspace((unsigned char)*s)) s++;
 
     int has_in = tolower((unsigned char)s[0]) == 'i' && tolower((unsigned char)s[1]) == 'n'
-              && (isspace((unsigned char)s[2]) || s[2] == '[');
-    if (name_end == name_begin || !has_in) {
-        report("for: se esperaba (i = 0; i < n; i++) o (x in [a, b, ...]): ", header);
-        return last;
-    }
-    s += 2;
-    while (isspace((unsigned char)*s)) s++;
-    const char *close = (*s == '[') ? text_matching_close(s) : NULL;
-    if (!close || !text_is_blank(close + 1, close + strlen(close))) {
-        report("for: la lista debe ir entre corchetes: ", header);
+              && !isalnum((unsigned char)s[2]) && s[2] != '_';
+    if (name_end == name_begin || !has_in || text_is_blank(s + 2, s + strlen(s))) {
+        report("for: se esperaba (i = 0; i < n; i++) o (x in lista): ", header);
         return last;
     }
 
     char *name = text_slice(name_begin, name_end);
-    double *values = NULL;
-    int count = 0, ok = name != NULL;
-
-    /* Evalúa todos los elementos. Una lista vacía da cero iteraciones. */
-    const char *item = s + 1;
-    while (ok && !(count == 0 && text_is_blank(item, close))) {
-        const char *comma = text_find(item, close, ',');
-        char *text = text_slice(item, comma);
-        double *grown = realloc(values, sizeof *values * (size_t)(count + 1));
-        ok = text && grown;
-        if (grown) values = grown;
-        if (ok && *text == '\0') {
-            report("for: elemento vacío en la lista: ", header);
-            ok = 0;
+    char *source = text_slice(s + 2, s + strlen(s));
+    Value list;
+    if (name && source) {
+        join_lines(source);
+        if (eval_piece(ctx, source, &list)) {
+            for (size_t i = 0; i < value_count(&list); i++) {
+                Value item = value_number(value_items(&list)[i]);
+                if (!variable_set(name, &item) || !run_body(ctx, body, &last)) break;
+            }
+            value_release(list);
         }
-        if (ok) ok = eval_piece(ctx, text, &values[count++]);
-        free(text);
-        if (comma == close) break;
-        item = comma + 1;
     }
-
-    for (int i = 0; ok && i < count; i++) {
-        if (!variable_set(name, values[i])) break;
-        if (!run_body(ctx, body, &last)) break;
-    }
-    free(values);
+    free(source);
     free(name);
     return last;
 }
 
-double loop_run(ParserContext *ctx, const char *text)
+Value loop_run(ParserContext *ctx, const char *text)
 {
     /* text = "for" espacios "(" cabecera ")" espacios "{" ... "}" */
     const char *open = strchr(text, '(');
     const char *close = open ? text_matching_close(open) : NULL;
     const char *body = close ? strchr(close, '{') : NULL;
-    if (!body) return 0; /* el lexer garantiza la forma; por si acaso */
+    if (!body) return value_number(0); /* el lexer garantiza la forma; por si acaso */
 
     if (loop_depth == 0) {
         loop_iterations = 0;
@@ -167,22 +169,21 @@ double loop_run(ParserContext *ctx, const char *text)
     }
     loop_depth++;
 
-    double last;
+    Value last = value_number(0);
     const char *first = text_find(open + 1, close, ';');
     if (first == close) {
         char *header = text_slice(open + 1, close);
-        last = header ? loop_elements(ctx, header, body) : 0;
+        if (header) last = loop_elements(ctx, header, body);
         free(header);
     } else {
         const char *second = text_find(first + 1, close, ';');
         if (second == close || text_find(second + 1, close, ';') != close) {
             report("for: la cabecera clásica lleva exactamente dos ';'", NULL);
-            last = 0;
         } else {
             char *init = text_slice(open + 1, first);
             char *cond = text_slice(first + 1, second);
             char *step = text_slice(second + 1, close);
-            last = (init && cond && step) ? loop_classic(ctx, init, cond, step, body) : 0;
+            if (init && cond && step) last = loop_classic(ctx, init, cond, step, body);
             free(init);
             free(cond);
             free(step);

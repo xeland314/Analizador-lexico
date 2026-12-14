@@ -59,6 +59,7 @@ int main(int argc, char **argv)
     if (argc == 1) {
         ParserContext ctx = { .is_sub_eval = 0 };
         yyparse(&ctx);
+        context_release(&ctx);
     }
     for (int i = 1; i < argc; i++) {
         char *source = read_file(argv[i]);
@@ -66,6 +67,7 @@ int main(int argc, char **argv)
         YY_BUFFER_STATE buffer = yy_scan_string(source);
         ParserContext ctx = { .is_sub_eval = 0 };
         yyparse(&ctx);
+        context_release(&ctx);
         yy_delete_buffer(buffer);
         free(source);
     }

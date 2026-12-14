@@ -1,5 +1,6 @@
 //! Tests unitarios de los módulos de src/math y src/core, llamados directamente desde Zig.
 const std = @import("std");
+const h = @import("helpers.zig");
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
@@ -37,8 +38,21 @@ extern fn roman_to_decimal(str: [*:0]const u8) f64;
 extern fn roman_to_u64(str: [*:0]const u8) u64;
 
 // --- src/core/symbols.zig ---
-extern fn symbol_set(name: [*:0]const u8, value: f64) void;
-extern fn symbol_get(name: [*:0]const u8) f64;
+const symbols = struct {
+    extern fn symbol_set(name: [*:0]const u8, value: *const h.Value) c_int;
+    extern fn symbol_get(name: [*:0]const u8, out: *h.Value) void;
+};
+
+fn symbol_set(name: [*:0]const u8, value: f64) void {
+    _ = symbols.symbol_set(name, &.{ .number = value });
+}
+
+fn symbol_get(name: [*:0]const u8) f64 {
+    var out: h.Value = undefined;
+    symbols.symbol_get(name, &out);
+    return out.number;
+}
+
 extern fn symbol_exists(name: [*:0]const u8) c_int;
 extern fn symbol_remove(name: [*:0]const u8) void;
 extern fn function_define(name: [*:0]const u8, params: [*:0]const u8, body: [*:0]const u8) void;

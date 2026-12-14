@@ -10,7 +10,7 @@ calculadora \- reconocedor de expresiones matemáticas
 .RI < archivo
 .SH DESCRIPCIÓN
 Lee expresiones línea a línea y muestra su valor. Reconoce números en
-bases 2 a 16 y romanos (con barras de millares), variables, funciones de
+bases 2 a 16 y romanos (con barras de millares), variables, listas, funciones de
 usuario, bloques, condicionales, bucles \fBfor\fR, cálculo numérico y
 gráficas ASCII. Escriba \fBhelp\fR dentro del programa para ver un resumen y la
 lista de temas, y \fBhelp\fR \fItema\fR (por ejemplo \fBhelp bases\fR o
@@ -42,6 +42,7 @@ f(x, y) => x^2 + y
 if (x > 3) { print(x) } else if (x > 0) { 1 } else { 0 }
 for (i = 1; i <= 3; i++) { print(i) }
 for (v in [1, 4, 9]) { print(sqrt(v)) }
+v = [3, 1, 2]    v[0] += 5      2 * v    ordenar(v)    media(v)
 for (i = 2; 1; i++) { if (i^2 > 50) { break }; print(i) }
 signo(x) => { if (x < 0) { return \-1 }; x > 0 }
 rom(4500)        hex(255)        convertir(42)

@@ -5,10 +5,12 @@ const dev_version = "3.5+dev";
 
 /// Fuentes C escritas a mano (rutas relativas a src/).
 const c_sources = [_][]const u8{
+    "core/value.c",
     "core/functions.c",
     "core/control.c",
     "core/text.c",
     "math/calculus/calculus.c",
+    "math/lists/lists.c",
     "math/operators/operators.c",
     "math/builtins/math_builtins.c",
     "math/base_conversion/base_conv.c",

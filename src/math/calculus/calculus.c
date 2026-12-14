@@ -30,7 +30,7 @@ int higher_order_usage(const char *kind)
     static const struct { const char *kind, *usage; } USAGE[] = {
         { "deriv",    "deriv(f, x) o deriv(x^2, x)" },
         { "integral", "integral(f, a, b) o integral(x^2, a, b)" },
-        { "sum",      "sum(f, a, b) o sum(i, a, b, i^2)" },
+        { "sum",      "sum(f, a, b), sum(i, a, b, i^2) o sum(lista)" },
         { "plot",     "plot(f, a, b) o plot(x^2, a, b)" },
     };
     for (size_t i = 0; i < sizeof USAGE / sizeof *USAGE; i++) {
@@ -131,10 +131,21 @@ static void target_end(Target *t)
 
 static double call(Target *f, double x)
 {
+    if (f->errors) return NAN;
     f->evals++;
-    if (f->source) return expression_eval(f->kind, f->source, f->var, x, &f->errors);
-    ArgList args = { .vals = { x }, .count = 1 };
-    return function_call(f->name, &args);
+    Value y;
+    if (f->source) {
+        y = expression_eval(f->kind, f->source, f->var, x, &f->errors);
+    } else {
+        ArgList args = { .vals = { value_number(x) }, .count = 1 };
+        y = function_call(f->name, &args);
+    }
+    if (y.list) { /* el mensaje, una vez y no por cada punto */
+        error_nan(f->kind, "el resultado debe ser un número, no una lista: ", f->name);
+        f->errors++;
+    }
+    value_release(y);
+    return y.number;
 }
 
 /* ------------------------------------------------------------------------- */
@@ -189,7 +200,7 @@ static double sum(Target *f, double a, double b)
 static int eval_bound(Target *t, const char *begin, const char *end, double *value)
 {
     char *text = text_slice(begin, end), *source = text ? parenthesize(text) : NULL;
-    *value = source ? expression_eval(t->kind, source, NULL, 0, &t->errors) : NAN;
+    *value = source ? value_to_number(expression_eval(t->kind, source, NULL, 0, &t->errors), t->kind) : NAN;
     free(text);
     free(source);
     return source && !t->errors && !function_aborted();
@@ -220,6 +231,20 @@ double sum_expression(ParserContext *ctx, const char *call_text)
     return result;
 }
 
+/* Los límites ya evaluados: 1 si son `count` números. Si no, un mensaje y 0. */
+static int numbers(const char *kind, const ArgList *args, int count, double *out)
+{
+    if (args->count != count) return !higher_order_usage(kind);
+    for (int i = 0; i < count; i++) {
+        if (args->vals[i].list) {
+            error_nan(kind, "se esperaba un número, no una lista", NULL);
+            return 0;
+        }
+        out[i] = args->vals[i].number;
+    }
+    return 1;
+}
+
 double higher_order_call(ParserContext *ctx, const char *head, const ArgList *args)
 {
     if (function_aborted()) return NAN;
@@ -227,10 +252,11 @@ double higher_order_call(ParserContext *ctx, const char *head, const ArgList *ar
     double result = NAN;
     if (target_init(&t, ctx, head)) {
         int is_deriv = strcmp(t.kind, "deriv") == 0;
-        if (args->count != (is_deriv ? 1 : 2))       higher_order_usage(t.kind);
-        else if (is_deriv)                           result = derivative(&t, args->vals[0]);
-        else if (strcmp(t.kind, "integral") == 0)    result = integral(&t, args->vals[0], args->vals[1]);
-        else                                         result = sum(&t, args->vals[0], args->vals[1]);
+        double x[2];
+        if (!numbers(t.kind, args, is_deriv ? 1 : 2, x)) result = NAN;
+        else if (is_deriv)                               result = derivative(&t, x[0]);
+        else if (strcmp(t.kind, "integral") == 0)        result = integral(&t, x[0], x[1]);
+        else                                             result = sum(&t, x[0], x[1]);
     }
     target_end(&t);
     return result;
@@ -240,11 +266,9 @@ double higher_order_call(ParserContext *ctx, const char *head, const ArgList *ar
 
 static void draw(Target *f, const ArgList *args)
 {
-    if (args->count != 2) {
-        higher_order_usage("plot");
-        return;
-    }
-    double a = fmin(args->vals[0], args->vals[1]), b = fmax(args->vals[0], args->vals[1]);
+    double limits[2];
+    if (!numbers("plot", args, 2, limits)) return;
+    double a = fmin(limits[0], limits[1]), b = fmax(limits[0], limits[1]);
     if (!isfinite(a) || !isfinite(b) || a == b) {
         error_nan("plot", "el intervalo [a, b] debe ser finito y no vacío", NULL);
         return;

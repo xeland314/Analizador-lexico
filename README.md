@@ -132,6 +132,7 @@ De menor a mayor precedencia:
 | 9 | `-x`, `+x`, `!x` (unarios) | — |
 | 10 | `^` | derecha |
 | 11 | `x!` (factorial), `xº` / `x°` / `x deg` (grados a radianes) | — |
+| 12 | `v[i]` (elemento de una lista) | izquierda |
 
 Así, `-2^2 = -4`, `2^3^2 = 512` y `2^3! = 64`. Además: `|x|` (valor absoluto), agrupación con `( )` y `[ ]`, constantes `pi` y `euler`.
 
@@ -153,6 +154,37 @@ ans * 2         # 246913578024
 #### Formato de los resultados
 
 Los enteros menores que 10²¹ se escriben completos; el resto, con 15 cifras significativas y sin ceros de relleno (`1/3` da `0.333333333333333`, `2^70` da `1.18059162071741e+21`). `decimales(n)` (0 a 16) fija el número de decimales de los resultados, `tabla_de_valores` y `dec()`; `decimales()` vuelve al formato por defecto.
+
+### Listas
+
+Una variable también puede guardar una lista de números:
+
+```
+v = [1, 2, 3]
+v[0]                    # 1: se cuenta desde 0
+v[len(v) - 1]           # 3
+v[1] = 10               # también +=, -=, *=, /=, ++ y --
+[1, 2] + [3, 4]         # [4, 6]
+2 * v                   # [2, 20, 6]
+sqrt([4, 9])            # [2, 3]
+for (x in v) { print(x) }
+```
+
+| Función | Resultado |
+|---------|-----------|
+| `len(v)` | Cantidad de elementos |
+| `sum(v)`, `media(v)` | Suma y media; `media(a, b, ...)` también admite varios valores |
+| `min(v)`, `max(v)`, `gcd(v)`, `lcm(v)` | De todos los elementos; se pueden mezclar con números: `max(v, 0)` |
+| `ordenar(v)` | Copia ordenada de menor a mayor (los `nan`, al final) |
+
+- **Operaciones:** todos los operadores y las funciones de uno o dos argumentos trabajan elemento a elemento. Un número se combina con todos; dos listas deben tener la misma longitud.
+- **Comparaciones:** también van por elementos (`[1, 2] == [1, 3]` es `[1, 0]`), y una lista no sirve como condición. Para eso están `min(v == w)` (¿todos?) y `max(v == w)` (¿alguno?); `sum(v > 2)` cuenta los que cumplen.
+- **Copias:** `w = v` copia la lista, y pasarla a una función también: cambiar la copia no altera la original.
+- **Un número y una lista de un elemento son lo mismo.** Por eso `[ ]` sigue sirviendo para agrupar (`[1 + 2] * 3` es 9), y con `v = [5]` valen `v[0]`, `len(v)` y `for (x in v)`.
+- **Elementos:** solo números; no hay listas de listas. La longitud queda fija al crearla: no se puede asignar más allá del final.
+- **Errores:** un índice que no es entero o está fuera de rango, o dos longitudes distintas, dan un mensaje y `nan`.
+
+Si defines una función llamada `len`, `media`, `ordenar` o `sum`, se usa la tuya.
 
 ### Funciones
 
@@ -243,13 +275,14 @@ s = 0
 for (i = 1; i <= 10; i++) { s += i }      # s = 55
 for (i = 10; i > 0; i -= 3) { print(i) }
 
-# Elementos de una lista de expresiones
+# Elementos de una lista
 for (x in [1, 4, 9, sqrt(2)]) { print(x^2) }
+for (x in 2 * v) { print(x) }
 ```
 
 - El cuerpo va siempre entre llaves y puede ocupar varias líneas (en modo interactivo se sigue leyendo hasta la `}` que lo cierra).
 - Cualquier parte de la cabecera clásica puede ir vacía; sin condición, el bucle solo termina por el límite de iteraciones.
-- La lista de `in` se evalúa entera antes de la primera vuelta; `[]` da cero vueltas.
+- Tras `in` va cualquier expresión que dé una [lista](#listas). Se evalúa una vez, antes de la primera vuelta (cambiar la lista en el cuerpo no altera las vueltas); `[]` da cero vueltas.
 - La variable del bucle es una variable normal: después del `for` conserva su último valor (`i` vale 11 tras el primer ejemplo).
 - Un `for` es una sentencia: no muestra nada por sí mismo (usa `print`) y, dentro de un bloque, vale lo que valió su cuerpo en la última vuelta que llegó al final (0 si no hubo ninguna): las que cortan `break` o `continue` no cuentan.
 - `break` termina el `for` más interno (sin ejecutar el paso) y `continue` pasa a la vuelta siguiente:
@@ -281,7 +314,7 @@ for (x in [1, 4, 9, sqrt(2)]) { print(x^2) }
 | `tabla_de_valores` | Lista las variables |
 | `decimales(n)` / `decimales()` | Fija los decimales de salida (0-16) / vuelve al formato por defecto |
 | `help` / `info` | Resumen con ejemplos y lista de temas |
-| `help <tema>` | Ayuda de un tema: `bases`, `romanos`, `operadores`, `funciones`, `control`, `calculo`, `comandos`, `teclado`, `novedades` (basta un prefijo: `help op`); `help todo` los muestra todos; también admite palabras del lenguaje: `help for`, `help bin`, `help sin`, `help +` |
+| `help <tema>` | Ayuda de un tema: `bases`, `romanos`, `operadores`, `listas`, `funciones`, `control`, `calculo`, `comandos`, `teclado`, `novedades` (basta un prefijo: `help op`); `help todo` los muestra todos; también admite palabras del lenguaje: `help for`, `help bin`, `help sin`, `help +` |
 | `exit` / `close` / `end` | Termina (también `Ctrl-D`) |
 
 Los comentarios van entre almohadillas: `# esto es un comentario #`, en cualquier parte de una línea. Si una línea tiene un error, se informa y se continúa con la siguiente; esa línea no muestra ningún resultado ni hace su asignación (`x = 1 ++ 2` deja `x` como estaba), aunque sí se conservan los efectos ya completados, como los de `{ a = 1; 1 ++ 2 }` o `x++ 2`. La última línea se evalúa aunque no acabe en salto de línea.
@@ -300,6 +333,7 @@ Los comentarios van entre almohadillas: `# esto es un comentario #`, en cualquie
 │   │   └── lexer.l           # Analizador léxico
 │   ├── core/
 │   │   ├── context.h         # ParserContext y ArgList
+│   │   ├── value.c/.h        # Un valor: número o lista (referencias contadas)
 │   │   ├── functions.c/.h    # Funciones de usuario y yyparse anidado (source_eval)
 │   │   ├── control.c/.h      # for y cargar(): vuelven a analizar texto capturado
 │   │   ├── text.c/.h         # Recortes del texto capturado
@@ -307,6 +341,7 @@ Los comentarios van entre almohadillas: `# esto es un comentario #`, en cualquie
 │   ├── math/
 │   │   ├── operators/        # apply_operator(): toda la aritmética binaria
 │   │   ├── builtins/         # sin, cos, sqrt, ... (tabla de alias)
+│   │   ├── lists/            # len, ordenar, media... y las de builtins sobre listas
 │   │   ├── calculus/         # deriv, integral, sum y plot
 │   │   ├── base_conversion/  # Literales b"..", h"..", ... y conversiones
 │   │   └── romans/           # Romanos con rayas apiladas (vínculo)
@@ -345,6 +380,7 @@ La gramática es LALR(1) puro (`%expect 0`, sin GLR). Para lograrlo se reutiliza
 - `%define parse.lac full`: comprueba que el siguiente token encaja antes de aplicar las reducciones por defecto. Sin ello, `1 ++ 2` mostraría `1` y `x = 1 ++ 2` asignaría `x` antes de dar el error.
 - El parser es reentrante (`%define api.pure full`): llamar a una función de usuario evalúa su cuerpo con una nueva llamada a `yyparse`.
 - Como se evalúa al reducir, un bucle no puede volver atrás en la entrada: el lexer captura el `for` entero como texto (token `FOR`, contando paréntesis y llaves, aunque ocupe varias líneas) y `control.c` lo vuelve a analizar en cada vuelta con un `yyparse` anidado. Igual `cargar("...")` (token `LOAD`), la cabecera `deriv(f,` / `plot(x^2 - 1,` (tokens `HOF` y `PLOT`), que lleva el nombre de la función o la expresión en lugar de su valor, y la llamada `sum(i, 1, n, expr)` completa (token `SUM`). El lexer las distingue contando comas fuera de paréntesis; lo que no es una de ellas (`sum(2)` con `sum` como variable) lo devuelve a la entrada y se analiza como un identificador normal.
+- `v[i]` se lee junto con el nombre (`ID '[' Expr ']'`), para que el mismo comienzo sirva para leer el elemento y para asignarlo.
 - `else if` no necesita precedencias: un `if` solo va seguido de `else` cuando su rama es un bloque, nunca una expresión, así que no hay *dangling else*.
 
 Como `++` y `--` son incremento y decremento, `---1` es un error: hay que separar los signos (`- - -1`).
@@ -530,6 +566,10 @@ literalB = 1.02957670928772
 ---
 
 ## Changelog
+
+### Sin publicar
+
+- Listas como valores: `v = [1, 2, 3]`, `v[0]`, `v[0] = 5`, operaciones y funciones elemento a elemento, `for (x in v)`, y las funciones `len`, `sum(v)`, `media` y `ordenar`; `min`, `max`, `gcd` y `lcm` aceptan listas. Ver [Listas](#listas).
 
 ### v3.5 — break, return, expresiones en sum y plot, y consola
 

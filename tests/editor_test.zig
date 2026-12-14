@@ -513,7 +513,7 @@ test "Ctrl-C abandona un for, una función o un bloque a medias" {
         "{ for (i = 0; i < 3; i++) {\n",
     }) |before| {
         const ctx = try runCancelled(before, "cc = 6\ncc + 1");
-        try expectEqual(@as(f64, 7), ctx.last_result);
+        try expectEqual(@as(f64, 7), ctx.last_result.number);
         try expectEqual(@as(c_int, 0), ctx.errors);
     }
     // El error siguiente se sigue contando.
@@ -523,7 +523,7 @@ test "Ctrl-C abandona un for, una función o un bloque a medias" {
 test "un byte 0x03 que no viene del editor es un carácter no válido" {
     const ctx = try helpers.run("\x03\n5\n");
     try expectEqual(@as(c_int, 1), ctx.errors);
-    try expectEqual(@as(f64, 5), ctx.last_result);
+    try expectEqual(@as(f64, 5), ctx.last_result.number);
 }
 
 // --- Líneas de varias filas, sobre un emulador de terminal ---

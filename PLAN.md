@@ -49,9 +49,11 @@ motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
   la expresión como hace el `for` y evaluarlo por cada `i`; lo mismo serviría
   para `deriv`, `integral` y `plot` con una expresión en vez de un nombre
   (`plot(x^2 - 1, -2, 2)`).
-- [ ] **Listas como valores** (L): `v = [1, 2, 3]`, `v[0]`, `len(v)`,
+- [x] **Listas como valores** (L): `v = [1, 2, 3]`, `v[0]`, `len(v)`,
   `for (x in v)`, y funciones `min`, `max`, `media`, `ordenar`. Requiere que
   `%union` admita un valor lista y gestionar su memoria.
+- [ ] **Construir listas** (M): hoy la longitud es fija. Añadir elementos o
+  concatenar, y crear rangos (`rango(1, 10)`), con un tope de memoria.
 - [ ] **Texto en `print`** (S): `print("radio =", r)`. El lexer ya reconoce
   cadenas para `cargar`; generalizar a un token `STRING`.
 - [ ] **`guardar("archivo")`** (S): escribir las variables y funciones de la
@@ -144,4 +146,4 @@ motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
    y Ctrl-C a mitad de una captura.~~ Hecho.
 4. ~~Líneas largas en el editor y Ctrl-R.~~ Hecho.
 5. ~~`break`/`continue` y expresiones en línea para `sum`/`plot`.~~ Hecho.
-6. Listas.
+6. ~~Listas.~~ Hecho.
