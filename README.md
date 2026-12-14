@@ -539,6 +539,7 @@ literalB = 1.02957670928772
 - `Ctrl-C` abandona también el bloque, `for` o función a medio escribir.
 - Los releases de Linux incluyen el instalador.
 - `Ctrl-R`: búsqueda incremental hacia atrás en el historial.
+- Al pegar varias líneas en la consola ya no se pierden todas menos la primera.
 - Editor: las líneas más largas que la terminal se editan bien en varias filas, y los caracteres anchos (CJK, emoji) y combinantes no descuadran el cursor.
 - El `^` de los errores señala bien en líneas de varias filas (repite el trozo que rodea al error), con caracteres anchos y en los archivos ejecutados desde la terminal.
 - En Windows, los argumentos y los nombres de archivo van en UTF-8 (`-e "sin(30º)"`).

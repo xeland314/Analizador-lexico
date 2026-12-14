@@ -953,8 +953,10 @@ fn readInteractive(ed: *Editor) ?[]const u8 {
     raw.iflag.IXON = false;
     raw.cc[@intFromEnum(std.posix.V.MIN)] = 1;
     raw.cc[@intFromEnum(std.posix.V.TIME)] = 0;
-    std.posix.tcsetattr(stdin_fd, .FLUSH, raw) catch return null;
-    defer std.posix.tcsetattr(stdin_fd, .FLUSH, original) catch {};
+    // Sin vaciar la entrada (.FLUSH): al pegar varias líneas, las siguientes ya
+    // están esperando.
+    std.posix.tcsetattr(stdin_fd, .DRAIN, raw) catch return null;
+    defer std.posix.tcsetattr(stdin_fd, .DRAIN, original) catch {};
 
     var out: [16 * 1024]u8 = undefined; // un repintado entero en una sola escritura
     var stdout = std.fs.File.stdout().writerStreaming(&out);
