@@ -273,6 +273,7 @@ Los comentarios van entre almohadillas: `# esto es un comentario #`, en cualquie
 │   │   └── romans/           # Romanos con rayas apiladas (vínculo)
 │   └── ui/
 │       ├── line_editor.zig   # Edición de línea: flechas, historial, atajos
+│       ├── char_width.zig    # Columnas que ocupa cada carácter
 │       ├── help.c/.h         # Texto de ayuda
 │       ├── format.c/.h       # Formato de los números de salida
 │       └── colors.c/.h       # Colores ANSI (NO_COLOR, --no-color)
@@ -282,6 +283,7 @@ Los comentarios van entre almohadillas: `# esto es un comentario #`, en cualquie
 │   ├── language_test.zig     # Comandos, errores, bloques, if, recursión
 │   ├── modules_test.zig      # Operadores, builtins, bases, romanos, símbolos
 │   ├── editor_test.zig       # Editor de línea, tecla por tecla
+│   ├── terminal.zig          # Emulador de terminal para comprobar lo que pinta
 │   ├── fuzz_test.zig         # Fuzzing del parser y regresiones encontradas
 │   ├── cli/                  # Pruebas del ejecutable compilado (make test-cli)
 │   └── sanitize/             # Driver y casos para ASan/UBSan (make sanitize)
@@ -389,6 +391,7 @@ En una terminal (Linux, macOS, BSD) la calculadora incluye un editor de línea p
 
 Además:
 
+- **Líneas largas:** una línea que no cabe en el ancho de la terminal ocupa varias filas y se edita en cualquiera de ellas, también tras cambiar el tamaño de la ventana. Los caracteres CJK y los emoji cuentan como dos columnas.
 - **Autocompletado:** `Tab` completa el nombre que hay antes del cursor con las palabras reservadas, las funciones predefinidas (con todos sus alias: `sen`, `arcsen`...), las variables y las funciones definidas en la sesión. Si solo hay un candidato se completa entero, y a las funciones se les añade `(`; si hay varios se completa la parte común y, con otro `Tab`, se listan.
 - **Colores mientras se escribe:** números, operadores, palabras reservadas, llamadas a funciones, literales con base (`b"101"`, `r"XIV"`) y comentarios. Se desactivan con `TERM=dumb`; con `NO_COLOR` o `--no-color` se quitan todos los colores, también los de los resultados.
 - **Historial persistente:** se guarda en `~/.calc_history` (o en la ruta de `CALC_HISTORY`; si está vacía, no se guarda). Se cargan las últimas 256 líneas y el archivo se compacta solo cuando crece demasiado.
@@ -491,6 +494,8 @@ literalB = 1.02957670928772
 - Opciones: `-e EXPRESIÓN`, archivos como argumento, `--version`, `--help` y `--no-color`. `NO_COLOR` quita ahora todos los colores.
 - `Ctrl-C` abandona también el bloque, `for` o función a medio escribir.
 - Los releases de Linux incluyen el instalador.
+- Editor: las líneas más largas que la terminal se editan bien en varias filas, y los caracteres anchos (CJK, emoji) y combinantes no descuadran el cursor.
+- El `^` de los errores señala bien en líneas de varias filas (repite el trozo que rodea al error), con caracteres anchos y en los archivos ejecutados desde la terminal.
 - CI: tests en macOS, sanitizers y pruebas del ejecutable que se publica.
 
 ### v3.4 — Formato, ans, funciones nuevas y variables locales

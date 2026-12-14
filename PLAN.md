@@ -16,7 +16,7 @@ motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
   luego el error, porque `LineBody: Expr` se reduce (y muestra el valor) por
   reducción por defecto antes de mirar el siguiente token. Mostrar el
   resultado en `Line: LineBody '\n'`, cuando la línea está completa.
-- [ ] **Líneas más largas que la terminal** (M). El editor redibuja con `\r` y
+- [x] **Líneas más largas que la terminal** (M). El editor redibuja con `\r` y
   `\x1b[K`, así que una línea que ocupa varias filas se pinta mal al editarla.
   Calcular filas y columnas a partir del ancho (`TIOCGWINSZ`) y mover el
   cursor con `\x1b[nA`/`\x1b[nC`. De paso, contar como 2 columnas los

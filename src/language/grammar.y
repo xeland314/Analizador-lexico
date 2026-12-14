@@ -287,27 +287,13 @@ Separator
 %%
 
 size_t lexer_error_line(char *out, size_t cap, size_t *col);
-int line_editor_is_interactive(void);
-int line_editor_prompt_width(void);
+int line_editor_mark_error(const char *line, size_t col, char *out, size_t cap);
 
-/* Escribe `indent` espacios y un ^ bajo el byte `col` de `line`, copiando
-   los tabuladores y contando cada carácter UTF-8 como una columna. */
-static void print_caret(const char *line, size_t col, int indent)
+static void print_caret(int col)
 {
-    fprintf(stderr, "%*s", indent, "");
-    for (size_t i = 0; i < col && line[i]; i++) {
-        unsigned char c = (unsigned char)line[i];
-        if (c == '\t') fputc('\t', stderr);
-        else if ((c & 0xC0) != 0x80) fputc(' ', stderr);
-    }
-    fprintf(stderr, "%s^%s\n", NROJO, NORMAL);
+    fprintf(stderr, "%*s%s^%s\n", col, "", NROJO, NORMAL);
 }
 
-/*
- * En modo interactivo la línea ya está en pantalla: basta un ^ bajo la
- * columna, alineado con el prompt. Leyendo de un archivo o dentro del
- * cuerpo de una función, se repite la línea y se señala debajo.
- */
 static char   last_error_line[1024];
 static size_t last_error_col;
 
@@ -354,15 +340,21 @@ void yyerror(ParserContext *ctx, const char *msg)
     size_t col;
     size_t len = lexer_error_line(line, sizeof last_error_line, &col);
     last_error_col = col;
-    int on_screen = !ctx->is_sub_eval && line_editor_is_interactive();
 
-    if (on_screen) print_caret(line, col, line_editor_prompt_width());
+    /* Si la línea está en pantalla justo encima, basta un ^ bajo el error. Si
+       no (un archivo, una función, o varias filas), se repite después. El
+       editor de línea conoce el ancho de la terminal y de cada carácter. */
+    char shown[sizeof last_error_line + 8];
+    int caret = line_editor_mark_error(line, col, shown, sizeof shown);
+    int on_screen = shown[0] == '\0' && len > 0;
+
+    if (on_screen) print_caret(caret);
     char text[512];
     translate_error(msg, text, sizeof text);
     fprintf(stderr, "%s>> Error de sintaxis: %s%s\n", PROJO, text, NORMAL);
     if (!on_screen && len > 0) {
-        fprintf(stderr, "   %s\n", line);
-        print_caret(line, col, 3);
+        fprintf(stderr, "   %s\n", shown);
+        print_caret(caret);
     }
 }
 

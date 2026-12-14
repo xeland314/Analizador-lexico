@@ -22,9 +22,12 @@ size_t line_editor_read(char *buf, size_t max)
     return fread(buf, 1, max, stdin);
 }
 
-int line_editor_is_interactive(void) { return 0; }
 int line_editor_take_cancel(void) { return 0; }
-int line_editor_prompt_width(void) { return 2; }
+int line_editor_mark_error(const char *line, size_t col, char *out, size_t cap)
+{
+    snprintf(out, cap, "%s", line);
+    return 3 + (int)col;
+}
 
 static char *read_file(const char *path)
 {
