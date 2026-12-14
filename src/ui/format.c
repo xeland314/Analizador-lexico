@@ -7,6 +7,7 @@
 #define PLAIN_INTEGER_LIMIT 1e21
 
 static int decimals = -1; /* -1: formato por defecto */
+static int plain = 0;
 
 char *format_number(char *out, size_t cap, double value)
 {
@@ -33,4 +34,14 @@ int format_set_decimals(double n)
 void format_reset_decimals(void)
 {
     decimals = -1;
+}
+
+void format_set_plain(void)
+{
+    plain = 1;
+}
+
+int format_is_plain(void)
+{
+    return plain;
 }

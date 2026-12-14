@@ -1,6 +1,6 @@
 # Plan de trabajo
 
-Ideas y pendientes tras la v3.3.1. Cada punto indica el problema o la
+Ideas y pendientes tras la v3.4. Cada punto indica el problema o la
 motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
 **M** (un día), **L** (varios días).
 
@@ -68,7 +68,7 @@ motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
 
 - [ ] **Autocompletado según el contexto** (S): tras `help ` ofrecer los temas
   (ya hay `help_topic_name`), y tras `cargar("` los archivos del directorio.
-- [ ] **Ctrl-C a mitad de un `for` o una función** (S): solo borra la línea
+- [x] **Ctrl-C a mitad de un `for` o una función** (S): solo borra la línea
   actual; para abandonar la captura hay que cerrar las llaves o pulsar Ctrl-D.
   Avisar al lexer de la cancelación para que la descarte.
 - [ ] **Búsqueda en el historial con Ctrl-R** (M), como en bash.
@@ -77,27 +77,29 @@ motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
 - [ ] **Editor de línea en Windows** (M): hoy Windows usa la entrada de la
   consola tal cual. Con `SetConsoleMode` (`ENABLE_VIRTUAL_TERMINAL_INPUT`) se
   puede reutilizar la misma máquina de estados de `line_editor.zig`.
-- [ ] **Opciones de línea de órdenes** (S): `calculadora -e "2+2"`,
+- [x] **Opciones de línea de órdenes** (S): `calculadora -e "2+2"`,
   `calculadora archivo.txt`, `--version`, `--help`, `--no-color`.
 
 ## 4. Pruebas y calidad
 
-- [ ] **Tests en macOS** (S): `tests/helpers.zig` usa `extern stdout/stderr`,
+- [x] **Tests en macOS** (S): `tests/helpers.zig` usa `extern stdout/stderr`,
   que en macOS se llaman `__stdoutp`/`__stderrp`. Elegir el nombre según
   `builtin.os.tag` y añadir un runner de macOS a la CI (con el bison de
   Homebrew en el `PATH`).
-- [ ] **Fuzzing breve en la CI** (S): un minuto de `zig build test --fuzz` y
-  `make sanitize` en cada push.
+- [ ] **Fuzzing breve en la CI** (S): un minuto de `zig build test --fuzz`
+  (`make sanitize` ya se ejecuta en cada push).
+- [x] **Ejecutar los binarios de Windows y ARM** (S): la CI solo los compila.
+  Pasarles `tests/cli/run.sh` (runner de Windows, runner ARM o QEMU).
 - [ ] **Cobertura del código C** (M): compilar con `--coverage` o usar `kcov`
   en la CI y publicar el informe.
-- [ ] **Tests del texto de salida** (S): comparar `examples/salida.txt`
+- [x] **Tests del texto de salida** (S): comparar `examples/salida.txt`
   regenerado con el guardado en la CI para detectar cambios no intencionados.
 - [ ] **Aviso de Node 20 en Actions** (S): actualizar `mlugg/setup-zig` cuando
   publique una versión con runtime Node 24.
 
 ## 5. Distribución
 
-- [ ] **Instalador dentro de los releases** (S): incluir `packaging/` (script,
+- [x] **Instalador dentro de los releases** (S): incluir `packaging/` (script,
   man y `.desktop`) en los `.tar.gz` y hacer que `install.sh --binary` funcione
   desde el archivo descomprimido.
 - [ ] **Paquetes** (M): `.deb` (con `dpkg-deb`, generado en la CI), PKGBUILD
@@ -105,7 +107,7 @@ motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
 - [ ] **Actualizar el portafolio automáticamente** (M): que el workflow de
   release abra un PR en el repositorio del portafolio con el nuevo
   `calculadora.wasm` (requiere un token con acceso a ese repositorio).
-- [ ] **Versión en el binario** (S): definir la versión en `build.zig`
+- [x] **Versión en el binario** (S): definir la versión en `build.zig`
   (`-Dversion` o desde el tag) y mostrarla en el banner, en `help novedades`
   y con `--version`, en vez de escribirla a mano en varios sitios.
 
@@ -138,6 +140,7 @@ motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
 
 1. ~~Formato de números, `ans` y resultado antes de un error.~~ Hecho.
 2. ~~Variables locales en funciones y cuerpos de varias líneas.~~ Hecho.
-3. Tests en macOS, instalador en los releases y versión en el binario.
+3. ~~Tests en macOS, instalador en los releases, versión en el binario, opciones
+   y Ctrl-C a mitad de una captura.~~ Hecho.
 4. Líneas largas en el editor y Ctrl-R.
 5. `break`/`continue`, expresiones en línea para `sum`/`plot`, listas.

@@ -37,7 +37,9 @@ jobs:
           for target in x86_64-linux-musl aarch64-linux-musl x86_64-windows x86_64-macos aarch64-macos; do
             echo "::group::$target"
             prefix="out/$target"
-            zig build -Doptimize=ReleaseSafe -Dtarget="$target" --prefix "$prefix"
+            zig build -Doptimize=ReleaseSafe -Dtarget="$target" -Dversion="${VERSION#v}" --prefix "$prefix"
+            # Lo que se publica tiene que funcionar, no solo compilar.
+            if [[ "$target" == x86_64-linux-musl ]]; then tests/cli/run.sh "$prefix/bin/calculadora"; fi
             name="calculadora-$VERSION-$target"
             stage="stage/$name"
             mkdir -p "$stage"
@@ -47,11 +49,17 @@ jobs:
               (cd stage && zip -r "../dist/$name.zip" "$name")
             else
               cp "$prefix/bin/calculadora" "$stage/"
+              # packaging/install.sh es solo para Linux.
+              if [[ "$target" == *linux* ]]; then
+                mkdir -p "$stage/examples"
+                cp -r packaging "$stage/"
+                cp examples/entrada.txt "$stage/examples/"
+              fi
               tar -C stage -czf "dist/$name.tar.gz" "$name"
             fi
             echo "::endgroup::"
           done
-          zig build -Doptimize=ReleaseSmall -Dtarget=wasm32-wasi --prefix out/wasm32-wasi
+          zig build -Doptimize=ReleaseSmall -Dtarget=wasm32-wasi -Dversion="${VERSION#v}" --prefix out/wasm32-wasi
           cp out/wasm32-wasi/bin/calculadora.wasm "dist/calculadora-$VERSION-wasm32-wasi.wasm"
           (cd dist && sha256sum -- * > SHA256SUMS.txt)
           ls -l dist

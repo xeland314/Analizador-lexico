@@ -1,6 +1,7 @@
 //! Editor de línea: se alimenta byte a byte, sin terminal.
 const std = @import("std");
 const le = @import("line_editor");
+const helpers = @import("helpers.zig");
 const expect = std.testing.expect;
 const expectEqual = std.testing.expectEqual;
 const expectEqualStrings = std.testing.expectEqualStrings;
@@ -354,4 +355,37 @@ test "Historial: save compacta el archivo a las últimas entradas" {
     defer h2.deinit();
     try expectEqual(@as(usize, le.max_history), h2.load(tmp.dir, "hist"));
     try expectEqualStrings(h.entries[0], h2.entries[0]);
+}
+
+// --- Ctrl-C a medias: el editor entrega "\x03\n" y el lexer lo reconoce ---
+
+/// Analiza `before`, un Ctrl-C y `after` como si se teclearan.
+fn runCancelled(comptime before: []const u8, comptime after: []const u8) !helpers.ParserContext {
+    le.cancel_pending = true;
+    defer le.cancel_pending = false;
+    return helpers.run(before ++ "\x03\n" ++ after ++ "\n");
+}
+
+test "Ctrl-C abandona un for, una función o un bloque a medias" {
+    inline for (.{
+        "", // sin nada a medias
+        "for (i = 0; i < 3; i++) {\n 100\n",
+        "for (i = 0;\n",
+        "cancelada(x) => {\n x + 100\n",
+        "{ 100\n",
+        "if (0) { 100\n", // ctx->skip queda a cero
+        "{ for (i = 0; i < 3; i++) {\n",
+    }) |before| {
+        const ctx = try runCancelled(before, "cc = 6\ncc + 1");
+        try expectEqual(@as(f64, 7), ctx.last_result);
+        try expectEqual(@as(c_int, 0), ctx.errors);
+    }
+    // El error siguiente se sigue contando.
+    try expectEqual(@as(c_int, 1), (try runCancelled("{ 1\n", "1 ++ 2")).errors);
+}
+
+test "un byte 0x03 que no viene del editor es un carácter no válido" {
+    const ctx = try helpers.run("\x03\n5\n");
+    try expectEqual(@as(c_int, 1), ctx.errors);
+    try expectEqual(@as(f64, 5), ctx.last_result);
 }

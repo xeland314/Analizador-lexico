@@ -8,7 +8,7 @@
 //!   Inicio Fin / Ctrl-A Ctrl-E
 //!   Retroceso, Supr, Ctrl-U (borrar hasta el inicio), Ctrl-K (hasta el final),
 //!   Ctrl-W (palabra anterior), Ctrl-L (limpiar pantalla)
-//!   Ctrl-C cancela la línea, Ctrl-D en una línea vacía termina la entrada.
+//!   Ctrl-C cancela la línea (y el bloque, for o función a medias), Ctrl-D en una línea vacía termina la entrada.
 //!   Tab completa variables, funciones y palabras reservadas.
 //! Además colorea la línea mientras se escribe (salvo con NO_COLOR) y guarda
 //! el historial entre sesiones en $CALC_HISTORY o, por defecto, ~/.calc_history
@@ -19,7 +19,8 @@ const builtin = @import("builtin");
 
 pub const max_line = 1024;
 pub const max_history = 256;
-const prompt = "\x1b[1;36m›\x1b[0m ";
+const prompt = "› ";
+const prompt_style = "\x1b[1;36m";
 
 // ---------------------------------------------------------------------------
 // Historial
@@ -563,13 +564,14 @@ fn writeOut(bytes: []const u8) void {
     std.fs.File.stdout().writeAll(bytes) catch {};
 }
 
+extern fn colors_enabled() c_int; // NO_COLOR, --no-color (ui/colors.c)
+
 var use_color: ?bool = null;
 
 fn colorEnabled() bool {
     if (use_color == null) {
-        const no_color = std.posix.getenv("NO_COLOR");
         const term = std.posix.getenv("TERM") orelse "";
-        use_color = (no_color == null or no_color.?.len == 0) and !std.mem.eql(u8, term, "dumb");
+        use_color = colors_enabled() != 0 and !std.mem.eql(u8, term, "dumb");
     }
     return use_color.?;
 }
@@ -578,11 +580,14 @@ fn refresh(ed: *const Editor) void {
     // Cada byte puede llevar como mucho un color y un reset alrededor.
     var out: [max_line * 12 + 64]u8 = undefined;
     var w = std.Io.Writer.fixed(&out);
-    w.writeAll("\r" ++ prompt) catch return;
-    if (colorEnabled())
-        highlight(&w, ed.line()) catch return
-    else
+    w.writeAll("\r") catch return;
+    if (colorEnabled()) {
+        paint(&w, prompt_style, prompt) catch return;
+        highlight(&w, ed.line()) catch return;
+    } else {
+        w.writeAll(prompt) catch return;
         w.writeAll(ed.line()) catch return;
+    }
     w.writeAll("\x1b[K") catch return;
     const back = displayWidth(ed.line()[ed.cursor..]);
     if (back > 0) w.print("\x1b[{d}D", .{back}) catch return;
@@ -643,7 +648,11 @@ fn collectAll(_: ?*anyopaque, prefix: []const u8, out: *Candidates) void {
     symbol_for_each_name(collectSymbol, &ctx);
 }
 
-/// Lee y edita una línea en modo raw. Devuelve null en EOF.
+/// Lo que se entrega a flex cuando se pulsa Ctrl-C (ver lexer.l).
+const cancel_text = "\x03";
+
+/// Lee y edita una línea en modo raw. Devuelve null en EOF y `cancel_text` si
+/// se cancela con Ctrl-C.
 fn readInteractive(ed: *Editor) ?[]const u8 {
     const original = std.posix.tcgetattr(stdin_fd) catch return null;
     var raw = original;
@@ -676,10 +685,7 @@ fn readInteractive(ed: *Editor) ?[]const u8 {
             },
             .cancel => {
                 writeOut("^C\n");
-                const completer = ed.completer;
-                ed.* = Editor.init(ed.history);
-                ed.completer = completer;
-                refresh(ed);
+                return cancel_text;
             },
             .clear_screen => {
                 writeOut("\x1b[H\x1b[2J");
@@ -716,6 +722,13 @@ var pending: [max_line]u8 = undefined; // resto de la última línea no entregad
 var pending_start: usize = 0;
 var pending_end: usize = 0;
 var interactive: ?bool = null;
+/// Lo entregado a flex es un Ctrl-C. Público para poder simularlo en los tests.
+pub var cancel_pending = false;
+
+export fn line_editor_take_cancel() callconv(.c) c_int {
+    defer cancel_pending = false;
+    return @intFromBool(cancel_pending);
+}
 
 fn isInteractive() bool {
     // En Windows la consola ya ofrece historial y flechas por sí misma.
@@ -739,7 +752,9 @@ export fn line_editor_read(buf: [*c]u8, max: usize) callconv(.c) usize {
         var ed = Editor.init(&global_history.?);
         ed.completer = .{ .collect = collectAll };
         const text = readInteractive(&ed) orelse return 0;
-        if (global_history.?.push(text)) {
+        if (text.ptr == cancel_text.ptr) {
+            cancel_pending = true;
+        } else if (global_history.?.push(text)) {
             if (history_path) |path| History.append(std.fs.cwd(), path, text);
         }
         @memcpy(pending[0..text.len], text);
@@ -762,5 +777,5 @@ export fn line_editor_is_interactive() callconv(.c) c_int {
 
 /// Ancho del prompt en columnas (para alinear el ^ de los errores).
 export fn line_editor_prompt_width() callconv(.c) c_int {
-    return @intCast(displayWidth("› "));
+    return @intCast(displayWidth(prompt));
 }

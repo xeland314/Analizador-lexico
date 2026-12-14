@@ -8,6 +8,7 @@
 #include "core/symbols.h"
 #include "math/builtins/math_builtins.h"
 #include "ui/colors.h"
+#include "ui/format.h"
 
 #define MAX_DEPTH 128 /* límite de recursión de funciones de usuario */
 
@@ -71,7 +72,8 @@ void function_define_from_text(const char *text)
             printf("%sFunción sin cuerpo:%s %s(%s)\n", PROJO, NORMAL, name, params);
         } else {
             function_define(name, params, body);
-            printf("%sFunción registrada:%s %s(%s) => %s\n", NVERDE, NORMAL, name, params, body);
+            if (!format_is_plain())
+                printf("%sFunción registrada:%s %s(%s) => %s\n", NVERDE, NORMAL, name, params, body);
             warn_if_builtin(name, params);
         }
     }

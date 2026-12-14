@@ -23,6 +23,7 @@ size_t line_editor_read(char *buf, size_t max)
 }
 
 int line_editor_is_interactive(void) { return 0; }
+int line_editor_take_cancel(void) { return 0; }
 int line_editor_prompt_width(void) { return 2; }
 
 static char *read_file(const char *path)

@@ -55,6 +55,8 @@
 
     int yylex(YYSTYPE *lval);
     void yyerror(ParserContext *ctx, const char *msg);
+    int  lexer_cancelled(void);
+    void lexer_clear_cancelled(void);
 
     static void   end_line(ParserContext *ctx);
     static void   show_result(ParserContext *ctx, double value);
@@ -92,6 +94,7 @@
 %token IF        "if"
 %token ELSE      "else"
 %token ERROR     "símbolo no válido"
+%token CANCEL    "Ctrl-C"
 %token DEGREES   "grados (º)"
 %token DECIMALS  "decimales"
 %token <id>   HELP_TOPIC "tema de ayuda"
@@ -157,6 +160,9 @@ Line
             /* El resto de un cuerpo a medias no es código suelto que ejecutar. */
             if (ctx->is_sub_eval == EVAL_BODY) YYABORT;
         }
+    /* Ctrl-C: se olvida la línea, el bloque o la captura a medias. */
+    |   CANCEL          { lexer_clear_cancelled(); }
+    |   error CANCEL    { lexer_clear_cancelled(); ctx->skip = 0; yyerrok; }
     |   EXIT            { YYACCEPT; }
     ;
 
@@ -343,6 +349,7 @@ static void translate_error(const char *msg, char *out, size_t cap)
 
 void yyerror(ParserContext *ctx, const char *msg)
 {
+    if (lexer_cancelled()) return; /* Ctrl-C no es un error de sintaxis */
     char *line = last_error_line;
     size_t col;
     size_t len = lexer_error_line(line, sizeof last_error_line, &col);
@@ -392,6 +399,10 @@ static void print_value(ParserContext *ctx, double value)
 {
     char text[FORMAT_BUFFER];
     ctx->last_result = value;
+    if (format_is_plain()) {
+        printf("%s\n", format_number(text, sizeof text, value));
+        return;
+    }
     printf("%s\t>>\t%s%s%s\n", NAMARILLO, CAZUL, format_number(text, sizeof text, value), NORMAL);
 }
 

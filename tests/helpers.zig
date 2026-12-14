@@ -1,5 +1,6 @@
 //! Utilidades compartidas por los tests: ejecutar el parser sobre un texto.
 const std = @import("std");
+const builtin = @import("builtin");
 
 /// Debe coincidir con ParserContext de src/core/context.h.
 pub const ParserContext = extern struct {
@@ -17,16 +18,18 @@ extern fn yyparse(ctx: *ParserContext) c_int;
 // El ejecutor de tests de Zig usa el descriptor 1 para hablar con `zig build`,
 // así que la salida del programa (printf de C) se desvía a /dev/null. También
 // stderr, para que los errores de sintaxis esperados no ensucien el informe.
-extern var stdout: ?*anyopaque;
-extern var stderr: ?*anyopaque;
+// En macOS stdout y stderr son macros sobre estas variables.
+const is_darwin = builtin.os.tag.isDarwin();
+const stdout = @extern(*?*anyopaque, .{ .name = if (is_darwin) "__stdoutp" else "stdout" });
+const stderr = @extern(*?*anyopaque, .{ .name = if (is_darwin) "__stderrp" else "stderr" });
 extern fn fopen(path: [*:0]const u8, mode: [*:0]const u8) ?*anyopaque;
 var silenced = false;
 
 fn silenceProgramOutput() void {
     if (silenced) return;
     if (fopen("/dev/null", "w")) |devnull| {
-        stdout = devnull;
-        stderr = devnull;
+        stdout.* = devnull;
+        stderr.* = devnull;
     }
     silenced = true;
 }

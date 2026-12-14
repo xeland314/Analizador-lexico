@@ -31,4 +31,8 @@ int format_set_decimals(double n);
 /** Vuelve al formato por defecto. */
 void format_reset_decimals(void);
 
+/** Salida para scripts (opción -e): solo los valores, sin ">>" ni avisos. */
+void format_set_plain(void);
+int  format_is_plain(void);
+
 #endif

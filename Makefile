@@ -2,7 +2,7 @@
 ZIG ?= $(HOME)/mybin/zig-x86_64-linux-0.15.2/zig
 EXEC = zig-out/bin/calculadora
 
-.PHONY: all run test fuzz sanitize wasm example install uninstall clean
+.PHONY: all run test test-cli fuzz sanitize wasm example install uninstall clean
 
 all:
 	$(ZIG) build
@@ -12,6 +12,10 @@ run:
 
 test:
 	$(ZIG) build test --summary all
+
+# El ejecutable de verdad: ejemplo, opciones y códigos de salida
+test-cli: all
+	tests/cli/run.sh $(EXEC)
 
 # Fuzzing continuo del parser (tests/fuzz_test.zig); Ctrl-C para parar.
 # En ReleaseSafe porque el backend propio de Zig (Debug, x86_64) no

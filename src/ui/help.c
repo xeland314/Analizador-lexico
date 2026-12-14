@@ -153,7 +153,8 @@ static void tema_comandos(void)
     ITEM("cargar(\"archivo\")", "ejecuta un archivo como si se tecleara");
     ITEM("help [tema]", "esta ayuda (también info)");
     ITEM("exit", "salir (también close, end o Ctrl-D)");
-    NOTA("También se puede ejecutar un archivo entero: calculadora < archivo");
+    NOTA("También se puede ejecutar un archivo entero: calculadora archivo");
+    NOTA("y evaluar una sola expresión: calculadora -e '2 + 2'");
 }
 
 static void tema_teclado(void)
@@ -166,9 +167,10 @@ static void tema_teclado(void)
     ITEM("Ctrl-U  Ctrl-K", "borrar hasta el inicio / hasta el final");
     ITEM("Ctrl-W", "borrar la palabra anterior");
     ITEM("Ctrl-L", "limpiar la pantalla");
-    ITEM("Ctrl-C  Ctrl-D", "cancelar la línea / salir (con la línea vacía)");
+    ITEM("Ctrl-C", "cancelar la línea y el bloque, for o función a medias");
+    ITEM("Ctrl-D", "salir (con la línea vacía)");
     NOTA("Variables de entorno: CALC_HISTORY (vacía: sin historial) y");
-    NOTA("NO_COLOR (sin colores al escribir).");
+    NOTA("NO_COLOR (sin colores; también calculadora --no-color).");
 }
 
 static void tema_novedades(void)

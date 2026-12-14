@@ -39,15 +39,17 @@ jobs:
       - name: Tests
         run: zig build test --summary all
 
-      - name: Prueba rápida del ejecutable
-        run: echo "2+3*4" | ./zig-out/bin/calculadora
+      - name: Pruebas del ejecutable
+        run: tests/cli/run.sh
 
       # La release de Linux se enlaza con musl, no con la glibc del sistema.
-      - name: Prueba rápida del ejecutable musl (el que se publica)
+      - name: Pruebas del ejecutable musl (el que se publica)
         run: |
           zig build -Doptimize=ReleaseSafe -Dtarget=x86_64-linux-musl --prefix out/x86_64-linux-musl
-          printf 'x = 5\nf(a) => a * 2\nf(x) + 32\n' | ./out/x86_64-linux-musl/bin/calculadora | tee salida.txt
-          grep -q 42 salida.txt
+          tests/cli/run.sh out/x86_64-linux-musl/bin/calculadora
+
+      - name: ASan y UBSan
+        run: make sanitize ZIG=zig
 
       - name: Compilación cruzada wasm32-wasi
         run: zig build -Doptimize=ReleaseSmall -Dtarget=wasm32-wasi --prefix out/wasm32-wasi
@@ -58,5 +60,74 @@ jobs:
       - name: Compilación cruzada aarch64-macos
         run: zig build -Doptimize=ReleaseSafe -Dtarget=aarch64-macos --prefix out/aarch64-macos
 
+      - name: Compilación cruzada aarch64-linux-musl
+        run: zig build -Doptimize=ReleaseSafe -Dtarget=aarch64-linux-musl --prefix out/aarch64-linux-musl
+
       - name: Listar artefactos
         run: ls -lR out
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: binarios
+          path: |
+            out/x86_64-windows/bin/calculadora.exe
+            out/aarch64-linux-musl/bin/calculadora
+          retention-days: 1
+
+  # Los binarios compilados en Linux se ejecutan en el sistema al que van.
+  ejecutar:
+    name: Ejecutar (${{ matrix.target }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-windows, runner: windows-latest, exe: calculadora.exe }
+          - { target: aarch64-linux-musl, runner: ubuntu-24.04-arm, exe: calculadora }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Sin convertir los finales de línea
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: binarios
+          path: out
+
+      - name: Pruebas del ejecutable
+        run: |
+          chmod +x "out/${{ matrix.target }}/bin/${{ matrix.exe }}"
+          tests/cli/run.sh "out/${{ matrix.target }}/bin/${{ matrix.exe }}"
+
+  macos:
+    name: Compilar y probar (macOS)
+    # Zig 0.15.2 no enlaza con el SDK de macos-latest (símbolos sin definir).
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+
+      # El bison de macOS es el 2.3; el de Homebrew no se enlaza en el PATH.
+      - name: Instalar bison y flex
+        run: |
+          brew install bison flex
+          echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix flex)/bin" >> "$GITHUB_PATH"
+
+      - name: Instalar Zig 0.15.2
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.15.2
+
+      - name: Compilar
+        run: zig build --summary all
+
+      - name: Tests
+        run: zig build test --summary all
+
+      - name: Pruebas del ejecutable
+        run: tests/cli/run.sh

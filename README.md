@@ -275,7 +275,7 @@ Los comentarios van entre almohadillas: `# esto es un comentario #`, en cualquie
 │       ├── line_editor.zig   # Edición de línea: flechas, historial, atajos
 │       ├── help.c/.h         # Texto de ayuda
 │       ├── format.c/.h       # Formato de los números de salida
-│       └── colors.h          # Colores ANSI
+│       └── colors.c/.h       # Colores ANSI (NO_COLOR, --no-color)
 ├── tests/
 │   ├── main.zig              # Punto de entrada de `zig build test`
 │   ├── parser_test.zig       # Aritmética, precedencia, variables, funciones
@@ -283,6 +283,7 @@ Los comentarios van entre almohadillas: `# esto es un comentario #`, en cualquie
 │   ├── modules_test.zig      # Operadores, builtins, bases, romanos, símbolos
 │   ├── editor_test.zig       # Editor de línea, tecla por tecla
 │   ├── fuzz_test.zig         # Fuzzing del parser y regresiones encontradas
+│   ├── cli/                  # Pruebas del ejecutable compilado (make test-cli)
 │   └── sanitize/             # Driver y casos para ASan/UBSan (make sanitize)
 ├── examples/                 # entrada.txt y su salida
 ├── packaging/                # instalador Linux, página de manual y .desktop
@@ -319,6 +320,7 @@ Como `++` y `--` son incremento y decremento, `---1` es un error: hay que separa
 make            # o: zig build          -> zig-out/bin/calculadora
 make run        # o: zig build run
 make test       # o: zig build test
+make test-cli   # prueba el ejecutable: ejemplo, opciones y códigos de salida
 make fuzz       # o: zig build test --fuzz -Doptimize=ReleaseSafe
 make sanitize   # parser + módulos C con gcc -fsanitize=address,undefined
 make wasm       # o: zig build -Doptimize=ReleaseSmall -Dtarget=wasm32-wasi
@@ -328,6 +330,19 @@ make uninstall  # desinstala lo que instaló make install
 ```
 
 Bison y flex se ejecutan automáticamente desde `build.zig`; sus archivos generados quedan en `.zig-cache/`. La ruta de Zig del Makefile se puede cambiar con `make ZIG=zig`.
+
+### Opciones
+
+```bash
+calculadora                          # consola interactiva (o < archivo)
+calculadora -e 'sqrt(2) * 3'         # muestra solo el resultado, para scripts
+calculadora funciones.txt -e 'f(3)'  # ejecuta el archivo y luego la expresión
+calculadora --version                # también --help y --no-color
+```
+
+El código de salida es 1 si hubo errores de sintaxis en un archivo o en `-e` (o no se pudo leer el archivo) y 2 si las opciones no son válidas. En WASM no hay opciones.
+
+La versión sale de la etiqueta al publicar un release (`zig build -Dversion=X.Y`); en otro caso es la de desarrollo, definida en `build.zig`.
 
 ### Instalación en Linux
 
@@ -345,6 +360,8 @@ packaging/install.sh --prefix /opt/calc
 packaging/install.sh --binary ./calculadora   # usa un binario ya compilado (p. ej. de un release)
 packaging/install.sh --uninstall     # con el mismo prefijo que al instalar
 ```
+
+Los `.tar.gz` de Linux de los releases (desde la v3.5) incluyen el instalador: al ejecutar `packaging/install.sh` desde la carpeta descomprimida se instala el binario que trae, sin compilar.
 
 Si el destino requiere permisos de administrador, la contraseña se pide en una ventana gráfica (`sudo -A` con el askpass de LXQt, `ssh-askpass` o `pkexec`) y, sin entorno gráfico, en la terminal. Todos los archivos se copian en una sola operación, así que solo se pide una vez.
 
@@ -367,13 +384,13 @@ En una terminal (Linux, macOS, BSD) la calculadora incluye un editor de línea p
 | `Ctrl-U` / `Ctrl-K` / `Ctrl-W` | Borrar hasta el inicio / hasta el final / la palabra anterior |
 | `Tab` | Autocompletar variables, funciones y palabras reservadas |
 | `Ctrl-L` | Limpiar la pantalla |
-| `Ctrl-C` | Cancelar la línea actual |
+| `Ctrl-C` | Cancelar la línea actual y, si lo hay, el bloque, `for` o función a medias |
 | `Ctrl-D` | Terminar (con la línea vacía) |
 
 Además:
 
 - **Autocompletado:** `Tab` completa el nombre que hay antes del cursor con las palabras reservadas, las funciones predefinidas (con todos sus alias: `sen`, `arcsen`...), las variables y las funciones definidas en la sesión. Si solo hay un candidato se completa entero, y a las funciones se les añade `(`; si hay varios se completa la parte común y, con otro `Tab`, se listan.
-- **Colores mientras se escribe:** números, operadores, palabras reservadas, llamadas a funciones, literales con base (`b"101"`, `r"XIV"`) y comentarios. Se desactiva con la variable de entorno `NO_COLOR` o con `TERM=dumb`.
+- **Colores mientras se escribe:** números, operadores, palabras reservadas, llamadas a funciones, literales con base (`b"101"`, `r"XIV"`) y comentarios. Se desactivan con `TERM=dumb`; con `NO_COLOR` o `--no-color` se quitan todos los colores, también los de los resultados.
 - **Historial persistente:** se guarda en `~/.calc_history` (o en la ruta de `CALC_HISTORY`; si está vacía, no se guarda). Se cargan las últimas 256 líneas y el archivo se compacta solo cuando crece demasiado.
 - **Errores con columna:** un error de sintaxis señala con `^` el punto exacto. En la terminal aparece bajo la línea recién escrita; leyendo de un archivo, o dentro del cuerpo de una función, se repite la línea:
 
@@ -392,7 +409,7 @@ Si la entrada viene de un archivo o tubería (`< entrada.txt`), o en WASM y Wind
 
 ### Integración continua / Descargas
 
-Cada push y pull request a `main` ejecuta en GitHub Actions la compilación, los tests y la compilación cruzada a `wasm32-wasi`, Windows y macOS ([`ci.yml`](.github/workflows/ci.yml)).
+Cada push y pull request a `main` ejecuta en GitHub Actions la compilación y los tests en Linux y macOS, las pruebas del ejecutable (también del enlazado con musl, el que se publica), ASan/UBSan y la compilación cruzada a `wasm32-wasi`, Windows, macOS y Linux ARM. Los binarios de Windows y ARM se ejecutan después en esos sistemas ([`ci.yml`](.github/workflows/ci.yml)).
 
 Al publicar una etiqueta `v*` se generan binarios listos para usar en la página de [Releases](https://github.com/xeland314/Analizador-lexico/releases) ([`release.yml`](.github/workflows/release.yml)): Linux (x86_64 y aarch64, estáticos), Windows x86_64 (`.zip`), macOS (x86_64 y aarch64) y `calculadora.wasm` para WASI (por ejemplo `wasmtime calculadora-vX.Y.Z-wasm32-wasi.wasm`), junto con `SHA256SUMS.txt`.
 
@@ -468,6 +485,14 @@ literalB = 1.02957670928772
 ---
 
 ## Changelog
+
+### Sin publicar
+
+- Opciones: `-e EXPRESIÓN`, archivos como argumento, `--version`, `--help` y `--no-color`. `NO_COLOR` quita ahora todos los colores.
+- `Ctrl-C` abandona también el bloque, `for` o función a medio escribir.
+- Los releases de Linux incluyen el instalador.
+- En Windows, los argumentos y los nombres de archivo van en UTF-8 (`-e "sin(30º)"`).
+- CI: tests en macOS, sanitizers y pruebas de los ejecutables que se publican, también en Windows y Linux ARM.
 
 ### v3.4 — Formato, ans, funciones nuevas y variables locales
 
