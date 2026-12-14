@@ -8,7 +8,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+#include <ctype.h>
 #include "grammar.tab.h"
+#include "core/functions.h"
+#include "core/symbols.h"
+#include "core/text.h"
 #include "math/operators/operators.h"
 #include "math/base_conversion/base_conv.h"
 #include "math/romans/romans.h"
@@ -108,6 +113,52 @@ static int brace_balance(const char *line)
     return depth;
 }
 
+/*
+ * Primer argumento de deriv, integral, plot y sum: el nombre de una función o
+ * una expresión, que se evalúa muchas veces y por eso se entrega como texto.
+ * Se acumula en yytext con yymore() hasta saber qué es, y entonces yyless()
+ * devuelve a la entrada lo que deba analizarse como siempre.
+ */
+static struct {
+    int name_len; /* longitud de "deriv" */
+    int depth;    /* paréntesis, corchetes y llaves abiertos */
+    int braces;   /* solo llaves: con alguna abierta, se sigue en otra línea */
+    int commas;   /* en el primer nivel */
+    int head_len; /* hasta la primera coma, incluida */
+} argument;
+
+/* Decide el token de `text`, del que se conservan *keep bytes. `closed`: llega
+   hasta el ')' que cierra la llamada. */
+static int argument_token(const char *text, int len, int closed, int *keep)
+{
+    const char *begin = strchr(text, '(') + 1;
+    const char *end = argument.commas ? text + argument.head_len - 1 : begin;
+    char name[16];
+    memcpy(name, text, (size_t)argument.name_len);
+    name[argument.name_len] = '\0';
+
+    /* "sum(2)" puede ser un producto, y "sum(2, 3)" una función del usuario. */
+    if (text_is_blank(begin, end)
+        || (!text_is_name(begin, end) && function_get(name))) {
+        *keep = argument.name_len;
+        return TK_ID;
+    }
+    if (closed && argument.commas >= 3) {
+        *keep = len;
+        return TK_SUM;
+    }
+    *keep = argument.head_len;
+    return strcasecmp(name, "plot") == 0 ? TK_PLOT : TK_HOF;
+}
+
+#define END_ARGUMENT(closed) do {                                       \
+        int keep, token = argument_token(yytext, yyleng, closed, &keep); \
+        yyless(keep);                                                   \
+        BEGIN(INITIAL);                                                 \
+        lval->id = strdup(yytext);                                      \
+        return lval->id ? token : TK_ERROR;                             \
+    } while (0)
+
 /* "help   tema" -> "tema" */
 static char *help_topic(const char *text)
 {
@@ -130,7 +181,7 @@ static char *quoted_path(const char *text)
 %}
 
 %option noyywrap nounput noinput
-%x CAPTURA_FOR CAPTURA_FUNCION
+%x CAPTURA_FOR CAPTURA_FUNCION CAPTURA_ARGUMENTO
 
 ALFA        [a-zA-Z]
 DIGITO      [0-9]
@@ -164,9 +215,8 @@ ROMANO          [rR]\"{romCienMillones}{romMillonDecena}{romMillones}{romMilCent
    llaves abiertas, el cuerpo sigue hasta cerrarlas (CAPTURA_FUNCION). */
 FUNCDEF     {ID}{WS}"("{WS}{ID}({WS}","{WS}{ID})*{WS}")"{WS}("=>"|"->")[^\n]*
 
-/* Funciones de orden superior: el primer argumento es el NOMBRE de una función */
-HOF         (?i:deriv|integral|sum){WS}"("{WS}{ID}{WS}","
-PLOT        (?i:plot){WS}"("{WS}{ID}{WS}","
+/* Funciones de orden superior: el primer argumento no se evalúa (ver argument) */
+HOF         (?i:deriv|integral|sum|plot){WS}"("
 
 /* help tema: admite también palabras reservadas y operadores (help for, help +) */
 AYUDA       (?i:help|info)
@@ -191,12 +241,13 @@ LOAD        (?i:cargar){WS}"("{WS}\"[^\"\n]*\"{WS}")"
             cancelled = 1;
             return TK_CANCEL;
         }
-        yyless(1); /* un 0x03 suelto en un archivo es un carácter más */
+        yyless(yyleng - 1); /* un 0x03 suelto en un archivo es un carácter más */
         if (YY_START == INITIAL) {
             printf("Carácter no reconocido: %s\n", yytext);
             return TK_ERROR;
         }
-        capture_append(yytext, yyleng);
+        if (YY_START == CAPTURA_ARGUMENTO) yymore();
+        else capture_append(yytext, yyleng);
     }
 
 "#"[^#\n]*"#"                       { /* comentario */ }
@@ -218,8 +269,12 @@ LOAD        (?i:cargar){WS}"("{WS}\"[^\"\n]*\"{WS}")"
 [Rr][Ee][Tt][Uu][Rr][Nn]            { return TK_RETURN; }
 [Ff][Oo][Rr]{WS}"("                 { capture_begin(yytext, yyleng); BEGIN(CAPTURA_FOR); }
 {LOAD}                              { lval->id = quoted_path(yytext); return lval->id ? TK_LOAD : TK_ERROR; }
-{HOF}                               { lval->id = strdup(yytext); return TK_HOF; }
-{PLOT}                              { lval->id = strdup(yytext); return TK_PLOT; }
+{HOF}                               {
+        memset(&argument, 0, sizeof argument);
+        argument.name_len = (int)strcspn(yytext, " \t(");
+        BEGIN(CAPTURA_ARGUMENTO);
+        yymore();
+    }
 [Pp][Ii]                            { lval->real = M_PI; return TK_NUM; }
 [Ee][Uu][Ll][Ee][Rr]                { lval->real = M_E;  return TK_NUM; }
 "º"|"°"|[Dd][Ee][Gg]                { return TK_DEGREES; }
@@ -324,6 +379,41 @@ LOAD        (?i:cargar){WS}"("{WS}\"[^\"\n]*\"{WS}")"
 <<EOF>>                             {
         printf("for sin cerrar: falta '}' o ')'\n");
         capture_discard();
+        BEGIN(INITIAL);
+        pending_newline = 1;
+        return TK_ERROR;
+    }
+}
+
+    /* --- Primer argumento de deriv, integral, plot o sum (ver argument) --- */
+<CAPTURA_ARGUMENTO>{
+"#"[^#\n]*"#"|\"[^\"\n]*\"         { yymore(); }
+[^#"()\[\]{},\n]+|[#"]              { yymore(); }
+[(\[{]                              {
+        argument.depth++;
+        argument.braces += yytext[yyleng - 1] == '{';
+        yymore();
+    }
+[)\]}]                              {
+        if (argument.depth == 0) END_ARGUMENT(yytext[yyleng - 1] == ')');
+        argument.depth--;
+        argument.braces -= yytext[yyleng - 1] == '}';
+        yymore();
+    }
+","                                 {
+        if (argument.depth == 0 && argument.commas++ == 0) {
+            argument.head_len = (int)yyleng;
+            /* Solo sum(i, 1, n, expr) lleva la expresión más adelante. */
+            if (tolower((unsigned char)yytext[0]) != 's') END_ARGUMENT(0);
+        }
+        yymore();
+    }
+\n                                  {
+        if (argument.braces <= 0) END_ARGUMENT(0);
+        yymore();
+    }
+<<EOF>>                             {
+        printf("Llamada sin cerrar: falta ')'\n");
         BEGIN(INITIAL);
         pending_newline = 1;
         return TK_ERROR;

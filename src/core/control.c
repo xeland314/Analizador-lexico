@@ -8,6 +8,7 @@
 #include "core/control.h"
 #include "core/functions.h"
 #include "core/symbols.h"
+#include "core/text.h"
 #include "ui/colors.h"
 #include "ui/format.h"
 
@@ -17,56 +18,6 @@
 static void report(const char *msg, const char *detail)
 {
     fprintf(stderr, "%s%s%s%s\n", PROJO, msg, detail ? detail : "", NORMAL);
-}
-
-/* ------------------------------------------------------------------------- */
-/* Utilidades de texto                                                       */
-/* ------------------------------------------------------------------------- */
-
-/* Copia [begin, end) sin espacios a los lados. */
-static char *slice(const char *begin, const char *end)
-{
-    while (begin < end && isspace((unsigned char)*begin)) begin++;
-    while (end > begin && isspace((unsigned char)end[-1])) end--;
-    char *out = malloc((size_t)(end - begin) + 1);
-    if (!out) return NULL;
-    memcpy(out, begin, (size_t)(end - begin));
-    out[end - begin] = '\0';
-    return out;
-}
-
-/* Siguiente `sep` fuera de paréntesis, corchetes y llaves (o el final). */
-static const char *find_top_level(const char *s, const char *end, char sep)
-{
-    int depth = 0;
-    for (; s < end; s++) {
-        if (*s == '(' || *s == '[' || *s == '{') depth++;
-        else if (*s == ')' || *s == ']' || *s == '}') depth--;
-        else if (*s == sep && depth == 0) return s;
-    }
-    return end;
-}
-
-/* Cierre que empareja la apertura en *open (el lexer garantiza que existe). */
-static const char *matching_close(const char *open)
-{
-    int depth = 0;
-    for (const char *s = open; *s; s++) {
-        if (*s == '(' || *s == '[' || *s == '{') depth++;
-        else if ((*s == ')' || *s == ']' || *s == '}') && --depth == 0) return s;
-    }
-    return NULL;
-}
-
-static int is_blank_range(const char *s, const char *end)
-{
-    while (s < end && isspace((unsigned char)*s)) s++;
-    return s == end;
-}
-
-static int is_blank(const char *s)
-{
-    return is_blank_range(s, s + strlen(s));
 }
 
 /* ------------------------------------------------------------------------- */
@@ -114,7 +65,7 @@ static int run_body(ParserContext *ctx, const char *body, double *last)
         return 0;
     }
     /* Un cuerpo vacío "{ }" no es un bloque válido: no hay nada que analizar. */
-    if (is_blank_range(body + 1, body + strlen(body) - 1)) return 1;
+    if (text_is_blank(body + 1, body + strlen(body) - 1)) return 1;
     ParserContext turn = { .is_sub_eval = EVAL_BODY, .in_loop = 1, .in_function = ctx->in_function };
     source_run(body, &turn);
     if (turn.errors) {
@@ -131,14 +82,14 @@ static int run_body(ParserContext *ctx, const char *body, double *last)
 static double loop_classic(ParserContext *ctx, const char *init, const char *cond, const char *step, const char *body)
 {
     double last = 0, value;
-    if (!is_blank(init) && !eval_piece(ctx, init, &value)) return last;
+    if (*init && !eval_piece(ctx, init, &value)) return last;
     for (;;) {
-        if (!is_blank(cond)) {
+        if (*cond) {
             if (!eval_piece(ctx, cond, &value)) break;
             if (value == 0) break;
         }
         if (!run_body(ctx, body, &last)) break;
-        if (!is_blank(step) && !eval_piece(ctx, step, &value)) break;
+        if (*step && !eval_piece(ctx, step, &value)) break;
     }
     return last;
 }
@@ -165,21 +116,21 @@ static double loop_elements(ParserContext *ctx, const char *header, const char *
     }
     s += 2;
     while (isspace((unsigned char)*s)) s++;
-    const char *close = (*s == '[') ? matching_close(s) : NULL;
-    if (!close || !is_blank(close + 1)) {
+    const char *close = (*s == '[') ? text_matching_close(s) : NULL;
+    if (!close || !text_is_blank(close + 1, close + strlen(close))) {
         report("for: la lista debe ir entre corchetes: ", header);
         return last;
     }
 
-    char *name = slice(name_begin, name_end);
+    char *name = text_slice(name_begin, name_end);
     double *values = NULL;
     int count = 0, ok = name != NULL;
 
     /* Evalúa todos los elementos. Una lista vacía da cero iteraciones. */
     const char *item = s + 1;
-    while (ok && !(count == 0 && is_blank_range(item, close))) {
-        const char *comma = find_top_level(item, close, ',');
-        char *text = slice(item, comma);
+    while (ok && !(count == 0 && text_is_blank(item, close))) {
+        const char *comma = text_find(item, close, ',');
+        char *text = text_slice(item, comma);
         double *grown = realloc(values, sizeof *values * (size_t)(count + 1));
         ok = text && grown;
         if (grown) values = grown;
@@ -206,7 +157,7 @@ double loop_run(ParserContext *ctx, const char *text)
 {
     /* text = "for" espacios "(" cabecera ")" espacios "{" ... "}" */
     const char *open = strchr(text, '(');
-    const char *close = open ? matching_close(open) : NULL;
+    const char *close = open ? text_matching_close(open) : NULL;
     const char *body = close ? strchr(close, '{') : NULL;
     if (!body) return 0; /* el lexer garantiza la forma; por si acaso */
 
@@ -217,20 +168,20 @@ double loop_run(ParserContext *ctx, const char *text)
     loop_depth++;
 
     double last;
-    const char *first = find_top_level(open + 1, close, ';');
+    const char *first = text_find(open + 1, close, ';');
     if (first == close) {
-        char *header = slice(open + 1, close);
+        char *header = text_slice(open + 1, close);
         last = header ? loop_elements(ctx, header, body) : 0;
         free(header);
     } else {
-        const char *second = find_top_level(first + 1, close, ';');
-        if (second == close || find_top_level(second + 1, close, ';') != close) {
+        const char *second = text_find(first + 1, close, ';');
+        if (second == close || text_find(second + 1, close, ';') != close) {
             report("for: la cabecera clásica lleva exactamente dos ';'", NULL);
             last = 0;
         } else {
-            char *init = slice(open + 1, first);
-            char *cond = slice(first + 1, second);
-            char *step = slice(second + 1, close);
+            char *init = text_slice(open + 1, first);
+            char *cond = text_slice(first + 1, second);
+            char *step = text_slice(second + 1, close);
             last = (init && cond && step) ? loop_classic(ctx, init, cond, step, body) : 0;
             free(init);
             free(cond);

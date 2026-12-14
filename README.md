@@ -181,13 +181,14 @@ divisor(91)              # 7
 
 #### Funciones de orden superior
 
-Reciben el **nombre** de una función de una variable (de usuario o predefinida) como primer argumento:
+Su primer argumento, `f`, es el **nombre** de una función de una variable (de usuario o predefinida) o una **expresión** en `x`:
 
 | Función | Resultado |
 |---------|-----------|
 | `deriv(f, x)` | Derivada f'(x) por diferencias centradas de 5 puntos (error ~1e-10) |
 | `integral(f, a, b)` | Integral de `a` a `b` por Simpson adaptativo (tolerancia 1e-10; `a > b` cambia el signo) |
 | `sum(f, a, b)` | Suma de f(i) para los enteros i de `a` a `b` (0 si `a > b`; como mucho 10⁶ términos) |
+| `sum(i, a, b, expr)` | Suma de `expr` para los enteros i de `a` a `b`, con la variable que se elija |
 | `plot(f, a, b)` | Comando: dibuja f en [a, b] con ASCII (60 × 20, ejes, rango vertical automático, mínimo y máximo); los puntos NaN/inf se omiten |
 
 ```
@@ -196,9 +197,22 @@ deriv(cuad, 3)          # 6
 integral(sin, 0, pi)    # 2
 sum(cuad, 1, 10)        # 385
 plot(sin, -pi, pi)
+
+deriv(x^2, 3)           # 6
+integral(x * sin(x), 0, pi)
+sum(i, 1, 10, i^2)      # 385
+plot(x^2 - 1, -2, 2)
+area(r) => integral(2 * pi * r * x, 0, 1)
+integral(sum(i, 1, 3, i*x), 0, 1)     # 3
 ```
 
-Si `f` no es una función de una variable, o faltan argumentos, el resultado es `nan` con un mensaje. Solo se admite la forma con nombre de función: para sumar una expresión cualquiera, defínela antes como función o usa un `for`. Los extremos de `integral` deben tener valor finito (`integral(log, 0, 1)` da `nan`).
+- **Nombre o expresión:** un nombre suelto es la función con ese nombre. Si no hay ninguna, `x`, las constantes y las variables que existen valen como expresión (`plot(x, 0, 1)` es la recta y = x), y cualquier otro nombre es un error, para que una errata no pase por la función 0. Entre paréntesis siempre es una expresión: `integral((k), 0, 1)`.
+- **Variables:** la expresión ve las mismas que la línea o la función donde está escrita. La suya (`x`, o la que se elija en `sum`) tapa a cualquier otra con ese nombre y desaparece al terminar; los límites `a` y `b` se calculan fuera, sin ella. Las variables nuevas que se asignen en un bloque `{ ... }` solo duran una evaluación; si ya existía una, se modifica, como en las funciones.
+- **Qué cabe en ella:** cualquier expresión, también con comas, otras sumas o integrales y bloques de varias líneas. Una asignación o un comando sueltos no son expresiones, y `break` y `return` no pueden salir de ella: son un error.
+- **Errores:** se comprueba una vez antes de empezar, así que un error de sintaxis da un solo mensaje y deja la línea sin efecto. En una rama no elegida no se evalúa ni se comprueba.
+- **Límites:** cada evaluación cuenta como una llamada en los límites de llamadas por línea y de 128 niveles.
+
+Si `f` no es una función de una variable, o faltan argumentos, el resultado es `nan` con un mensaje. Los extremos de `integral` deben tener valor finito (`integral(log, 0, 1)` da `nan`).
 
 ### Bloques y condicionales
 
@@ -262,7 +276,7 @@ for (x in [1, 4, 9, sqrt(2)]) { print(x^2) }
 | `bin(n)`, `trn(n)`, `ctn(n)`, `qui(n)`/`ptl(n)`, `snr(n)`, `hep(n)`/`hpt(n)`, `oct(n)`, `nnr(n)`, `dec(n)`, `hex(n)`/`hxd(n)`, `rom(n)` | Muestra `n` en una base |
 | `print(expr)` | Imprime el valor de una expresión |
 | `cargar("archivo")` | Ejecuta un archivo línea a línea, como si se tecleara (ver abajo) |
-| `plot(f, a, b)` | Gráfica ASCII de `f` en [a, b] |
+| `plot(f, a, b)` | Gráfica ASCII de `f` (función o expresión en `x`) en [a, b] |
 | `printline()` | Línea divisoria |
 | `tabla_de_valores` | Lista las variables |
 | `decimales(n)` / `decimales()` | Fija los decimales de salida (0-16) / vuelve al formato por defecto |
@@ -288,6 +302,7 @@ Los comentarios van entre almohadillas: `# esto es un comentario #`, en cualquie
 │   │   ├── context.h         # ParserContext y ArgList
 │   │   ├── functions.c/.h    # Funciones de usuario y yyparse anidado (source_eval)
 │   │   ├── control.c/.h      # for y cargar(): vuelven a analizar texto capturado
+│   │   ├── text.c/.h         # Recortes del texto capturado
 │   │   └── symbols.zig/.h    # Tabla de símbolos (Zig, exportada a C)
 │   ├── math/
 │   │   ├── operators/        # apply_operator(): toda la aritmética binaria
@@ -327,7 +342,7 @@ La gramática es LALR(1) puro (`%expect 0`, sin GLR). Para lograrlo se reutiliza
 - `break`, `continue` y `return` dejan un salto pendiente en `ctx->jump`, que anula igual lo que queda del cuerpo; `loop_run` o `call_user_function` lo atienden cuando acaba el `yyparse` anidado. Va aparte de `skip` porque este se suma y resta por parejas al abrir y cerrar cada rama.
 - `%define parse.lac full`: comprueba que el siguiente token encaja antes de aplicar las reducciones por defecto. Sin ello, `1 ++ 2` mostraría `1` y `x = 1 ++ 2` asignaría `x` antes de dar el error.
 - El parser es reentrante (`%define api.pure full`): llamar a una función de usuario evalúa su cuerpo con una nueva llamada a `yyparse`.
-- Como se evalúa al reducir, un bucle no puede volver atrás en la entrada: el lexer captura el `for` entero como texto (token `FOR`, contando paréntesis y llaves, aunque ocupe varias líneas) y `control.c` lo vuelve a analizar en cada vuelta con un `yyparse` anidado. Igual `cargar("...")` (token `LOAD`) y la cabecera `deriv(f,` / `plot(f,` (tokens `HOF` y `PLOT`), que llevan el nombre de la función en lugar de su valor.
+- Como se evalúa al reducir, un bucle no puede volver atrás en la entrada: el lexer captura el `for` entero como texto (token `FOR`, contando paréntesis y llaves, aunque ocupe varias líneas) y `control.c` lo vuelve a analizar en cada vuelta con un `yyparse` anidado. Igual `cargar("...")` (token `LOAD`), la cabecera `deriv(f,` / `plot(x^2 - 1,` (tokens `HOF` y `PLOT`), que lleva el nombre de la función o la expresión en lugar de su valor, y la llamada `sum(i, 1, n, expr)` completa (token `SUM`). El lexer las distingue contando comas fuera de paréntesis; lo que no es una de ellas (`sum(2)` con `sum` como variable) lo devuelve a la entrada y se analiza como un identificador normal.
 - `else if` no necesita precedencias: un `if` solo va seguido de `else` cuando su rama es un bloque, nunca una expresión, así que no hay *dangling else*.
 
 Como `++` y `--` son incremento y decremento, `---1` es un error: hay que separar los signos (`- - -1`).
@@ -515,6 +530,7 @@ literalB = 1.02957670928772
 
 - Opciones: `-e EXPRESIÓN`, archivos como argumento, `--version`, `--help` y `--no-color`. `NO_COLOR` quita ahora todos los colores.
 - `break` y `continue` en `for`, y `return` en funciones. **Cambio incompatible:** las tres palabras pasan a ser reservadas (en mayúsculas o minúsculas) y ya no sirven como nombres de variable o de función.
+- `deriv`, `integral`, `sum` y `plot` admiten una expresión en `x` (`integral(x^2, 0, 1)`), y `sum(i, 1, n, expr)` suma con la variable que se elija. `deriv(...)`, `sum(...)`, etc. con argumentos incorrectos muestran su uso en vez de valer 0.
 - `Ctrl-C` abandona también el bloque, `for` o función a medio escribir.
 - Los releases de Linux incluyen el instalador.
 - CI: tests en macOS, sanitizers y pruebas del ejecutable que se publica.

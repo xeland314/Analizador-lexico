@@ -7,6 +7,7 @@ const dev_version = "3.5-dev";
 const c_sources = [_][]const u8{
     "core/functions.c",
     "core/control.c",
+    "core/text.c",
     "math/calculus/calculus.c",
     "math/operators/operators.c",
     "math/builtins/math_builtins.c",

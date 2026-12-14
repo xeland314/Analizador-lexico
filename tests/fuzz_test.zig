@@ -34,6 +34,10 @@ const corpus = [_][]const u8{
     "for (i = 0; i < 9; i++) { if (i == 5) { break; i = 1 }; i % 2 ? { continue } : i }",
     "f(n) => { for (;;) { for (j in [1, 2]) { if (j == n) { return j * 2; 1 } }; return }; 3 }\nf(2)\nf(5)",
     "{ return 5; x = 1\n break }\n1 + { continue }\nfor (i in [{ break }]) { return 1 }\nbreak = 2",
+    "sum(i, 1, 9, i^2) + integral(atan2(x, 1), 0, 1) + deriv(x^2, 3)\nplot(x^2 - 1, -2, 2)",
+    "f(a) => integral(sum(i, 1, 3, { t = i; t * x * a }), 0, 1)\nf(2)\nsum(i, 1, 3, i = 2)",
+    "sum(i, 1, 3, 1 +)\nsum(i, , )\nderiv(x], 3)\nintegral({ 1\n 2 }, 0, 1)\nplot(x # , #, 0, 1)",
+    "sum(i, 1, 3, { return i; break })\nsum(2, 3)\nsum(\nplot(x, 0",
     "cargar(\"no_existe.txt\")\ncargar(\"\")",
     "exit",
 };

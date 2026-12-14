@@ -142,14 +142,19 @@ static void tema_control(void)
 
 static void tema_calculo(void)
 {
-    TITULO("Cálculo (f = nombre de una función de una variable)");
+    TITULO("Cálculo (f = nombre de una función, o una expresión en x)");
     ITEM("deriv(f, x)", "derivada en x (diferencias centrales)");
     ITEM("integral(f, a, b)", "integral definida (Simpson adaptativo)");
     ITEM("sum(f, a, b)", "f(a) + f(a+1) + ... + f(b)");
+    ITEM("sum(i, a, b, expr)", "suma de expr para i = a, a+1, ..., b");
     ITEM("plot(f, a, b)", "gráfica ASCII en [a, b] con mínimo y máximo");
-    NOTA("f puede ser predefinida (sin, exp...) o de usuario.");
+    NOTA("f puede ser predefinida (sin, exp...), de usuario o una expresión:");
     EJ("deriv(sin, 0)     integral(sin, 0, pi)     plot(cos, -pi, pi)");
+    EJ("deriv(x^2, 3)     integral(x*sin(x), 0, 1) plot(x^2 - 1, -2, 2)");
+    EJ("sum(i, 1, 10, i^2)");
     EJ("cuad(x) => x^2    sum(cuad, 1, 10)");
+    NOTA("Un nombre suelto es la función con ese nombre, si la hay. La variable");
+    NOTA("(x, i) solo existe en la expresión, que también ve las demás.");
 }
 
 static void tema_comandos(void)

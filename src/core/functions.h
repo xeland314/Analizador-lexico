@@ -20,6 +20,18 @@ void function_define_from_text(const char *text);
  */
 double function_call(const char *name, const ArgList *args);
 
+/**
+ * Evalúa `source` con la variable local `var` (NULL: sin ella) igual a
+ * `value`. Ve las variables de quien la llama. Cuenta como una llamada más
+ * para los límites de llamadas y de recursión, cuyos mensajes dicen `name`.
+ * Suma a *errors los errores de `source`.
+ * @return el valor, o NAN si hubo errores o se superó un límite.
+ */
+double expression_eval(const char *name, const char *source, const char *var, double value, int *errors);
+
+/** ¿Se abandonó ya la línea (por un límite o un error, con su mensaje)? */
+int function_aborted(void);
+
 /** Pone a cero el contador de llamadas; al terminar cada línea tecleada. */
 void function_budget_reset(void);
 

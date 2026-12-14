@@ -18,8 +18,9 @@
  *     else" que resolver.
  *   - Lo que se ejecuta varias veces o en otro momento se captura como texto
  *     en el lexer y se vuelve a analizar con un yyparse anidado: el for entero
- *     (token FOR), cargar("archivo") (LOAD) y la cabecera "deriv(f," / "plot(f,"
- *     (HOF / PLOT), que lleva el NOMBRE de la función, no su valor.
+ *     (token FOR), cargar("archivo") (LOAD), la cabecera "deriv(f," o
+ *     "plot(x^2," (HOF / PLOT), que lleva el NOMBRE de la función o la
+ *     expresión, no su valor, y la llamada "sum(i, 1, n, expr)" (SUM) completa.
  *
  * Evaluación perezosa: como los valores se calculan al reducir, las dos
  * ramas de un if/?: se analizan siempre. La rama no elegida se analiza con
@@ -112,6 +113,7 @@
 %token <id>   LOAD      "cargar"
 %token <id>   HOF       "deriv/integral/sum"
 %token <id>   PLOT      "plot"
+%token <id>   SUM       "sum"
 %token <op>   ASSIGN    "asignación (= += -= *= /=)"
 %token <op>   OROP      "operador || nor"
 %token <op>   XOR       "xor"
@@ -195,7 +197,7 @@ Command
     |   FUNCDEF                 { $$ = 0; if (!context_idle(ctx)) function_define_from_text($1); free($1); }
     |   FOR                     { $$ = context_idle(ctx) ? 0 : loop_run(ctx, $1); free($1); }
     |   LOAD                    { $$ = 0; if (!context_idle(ctx)) run_file(ctx, $1); free($1); }
-    |   PLOT Args ')'           { $$ = 0; if (!context_idle(ctx)) plot_function($1, &$2); free($1); }
+    |   PLOT Args ')'           { $$ = 0; if (!context_idle(ctx)) plot_function(ctx, $1, &$2); free($1); }
     |   BREAK                   { $$ = 0; jump(ctx, JUMP_BREAK, 0); }
     |   CONTINUE                { $$ = 0; jump(ctx, JUMP_CONTINUE, 0); }
     |   RETURN                  { $$ = 0; jump(ctx, JUMP_RETURN, 0); }
@@ -215,7 +217,8 @@ Expr
             $$ = context_idle(ctx) ? 0 : function_call($1, &none);
             free($1);
         }
-    |   HOF Args ')'            { $$ = context_idle(ctx) ? 0 : higher_order_call($1, &$2); free($1); }
+    |   HOF Args ')'            { $$ = context_idle(ctx) ? 0 : higher_order_call(ctx, $1, &$2); free($1); }
+    |   SUM                     { $$ = context_idle(ctx) ? 0 : sum_expression(ctx, $1); free($1); }
     |   ID INCDEC               { $$ = increment(ctx, $1, $2, 1); }
     |   INCDEC ID               { $$ = increment(ctx, $2, $1, 0); }
     |   '(' Expr ')'            { $$ = $2; }
