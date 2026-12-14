@@ -82,6 +82,7 @@ static void tema_operadores(void)
     ITEM("-x  +x  !x", "signo y negación lógica");
     ITEM("^", "potencia (asocia a la derecha: 2^3^2 = 2^9)");
     ITEM("x!  90º", "factorial (gamma) y grados (º, ° o deg)");
+    ITEM("v[i]", "elemento de una lista (ver help listas)");
     ITEM("( ) [ ] |x|", "agrupación y valor absoluto");
     TITULO("Variables");
     ITEM("x = 10", "asignación; también +=  -=  *=  /=");
@@ -89,6 +90,26 @@ static void tema_operadores(void)
     ITEM("ans", "último resultado (solo lectura): 5 + 1, y luego ans * 2");
     NOTA("Una variable sin asignar vale 0. Comentarios: # texto #");
     EJ("r = 2   area = pi * r^2   5!   |-3|   sin(90º)");
+}
+
+static void tema_listas(void)
+{
+    TITULO("Listas de números");
+    ITEM("v = [1, 2, 3]", "crea una lista; [] es la lista vacía");
+    ITEM("v[0]", "un elemento, contando desde 0");
+    ITEM("v[0] = 5", "lo cambia; también +=  -=  *=  /=  ++  --");
+    ITEM("len(v)", "cantidad de elementos");
+    ITEM("sum(v)  media(v)", "suma y media");
+    ITEM("min(v)  max(v)", "el menor y el mayor (también gcd y lcm)");
+    ITEM("ordenar(v)", "copia de menor a mayor");
+    ITEM("for (x in v)", "recorre sus elementos");
+    NOTA("Los operadores y las funciones van elemento a elemento: 2 * v, v^2,");
+    NOTA("sqrt(v). Dos listas deben tener la misma longitud.");
+    NOTA("Las comparaciones también: min(v == w) es 1 si todos son iguales, y");
+    NOTA("sum(v > 2) cuenta los que cumplen. Una lista sola no es condición.");
+    NOTA("w = v copia la lista: cambiar w no altera v. Solo contienen números.");
+    NOTA("Un número es lo mismo que una lista de uno: [1 + 2] * 3 es 9.");
+    EJ("v = [3, 1, 2]     ordenar(v)     [1, 2] + [3, 4]     v[0] + v[1]");
 }
 
 static void tema_funciones(void)
@@ -125,7 +146,7 @@ static void tema_control(void)
     NOTA("Solo se ejecuta la rama elegida; un if también es una expresión.");
     TITULO("Bucles");
     ITEM("for (índice)", "for (i = 1; i <= 10; i++) { print(i) }");
-    ITEM("for (lista)", "for (x in [1, 4, 9]) { s += sqrt(x) }");
+    ITEM("for (lista)", "for (x in [1, 4, 9]) { s += sqrt(x) } (ver help listas)");
     NOTA("El cuerpo puede ocupar varias líneas. Un for no muestra resultado:");
     NOTA("use print(...). La variable conserva su último valor.");
     ITEM("break", "termina el for más interno");
@@ -210,6 +231,7 @@ static const struct {
     { "bases",      "números en bases 2-16, literales y conversiones", tema_bases },
     { "romanos",    "números romanos y el vínculo para millares",       tema_romanos },
     { "operadores", "operadores, precedencia y variables",              tema_operadores },
+    { "listas",     "listas de números: v = [1, 2, 3], v[0], len(v)",  tema_listas },
     { "funciones",  "funciones predefinidas y de usuario",              tema_funciones },
     { "control",    "bloques, if, for, break, continue y return",              tema_control },
     { "calculo",    "deriv, integral, sum y plot",                      tema_calculo },
@@ -232,9 +254,10 @@ static const struct { const char *tema, *palabras; } PALABRAS[] = {
     { "bases", " convertir convert cambio_de_base bin trn ctn ptl qui quin snr hpt hep"
                " oct nnr nnl dec hxl hxd hex pi euler " },
     { "romanos", " rom " },
-    { "operadores", " + - * / % ^ ! = += -= *= /= ++ -- == != < <= > >= && || ? : ?: ( ) [ ] |"
+    { "operadores", " + - * / % ^ ! = += -= *= /= ++ -- == != < <= > >= && || ? : ?: ( ) |"
                     " xor nor deg º ° ans " },
     { "funciones", " => -> " },
+    { "listas", " [ ] [] len ordenar media lista " },
     { "control", " if else for in break continue return { " },
     { "calculo", " deriv integral sum plot " },
     { "comandos", " print printline tabla_de_valores registro_de_valores cargar decimales"
