@@ -8,7 +8,7 @@
 //!   Inicio Fin / Ctrl-A Ctrl-E
 //!   Retroceso, Supr, Ctrl-U (borrar hasta el inicio), Ctrl-K (hasta el final),
 //!   Ctrl-W (palabra anterior), Ctrl-L (limpiar pantalla)
-//!   Ctrl-C cancela la línea, Ctrl-D en una línea vacía termina la entrada.
+//!   Ctrl-C cancela la línea (y el bloque, for o función a medias), Ctrl-D en una línea vacía termina la entrada.
 //!   Tab completa variables, funciones y palabras reservadas.
 //! Además colorea la línea mientras se escribe (salvo con NO_COLOR) y guarda
 //! el historial entre sesiones en $CALC_HISTORY o, por defecto, ~/.calc_history
@@ -643,7 +643,11 @@ fn collectAll(_: ?*anyopaque, prefix: []const u8, out: *Candidates) void {
     symbol_for_each_name(collectSymbol, &ctx);
 }
 
-/// Lee y edita una línea en modo raw. Devuelve null en EOF.
+/// Lo que se entrega a flex cuando se pulsa Ctrl-C (ver lexer.l).
+const cancel_text = "\x03";
+
+/// Lee y edita una línea en modo raw. Devuelve null en EOF y `cancel_text` si
+/// se cancela con Ctrl-C.
 fn readInteractive(ed: *Editor) ?[]const u8 {
     const original = std.posix.tcgetattr(stdin_fd) catch return null;
     var raw = original;
@@ -676,10 +680,7 @@ fn readInteractive(ed: *Editor) ?[]const u8 {
             },
             .cancel => {
                 writeOut("^C\n");
-                const completer = ed.completer;
-                ed.* = Editor.init(ed.history);
-                ed.completer = completer;
-                refresh(ed);
+                return cancel_text;
             },
             .clear_screen => {
                 writeOut("\x1b[H\x1b[2J");
@@ -716,6 +717,13 @@ var pending: [max_line]u8 = undefined; // resto de la última línea no entregad
 var pending_start: usize = 0;
 var pending_end: usize = 0;
 var interactive: ?bool = null;
+/// Lo entregado a flex es un Ctrl-C. Público para poder simularlo en los tests.
+pub var cancel_pending = false;
+
+export fn line_editor_take_cancel() callconv(.c) c_int {
+    defer cancel_pending = false;
+    return @intFromBool(cancel_pending);
+}
 
 fn isInteractive() bool {
     // En Windows la consola ya ofrece historial y flechas por sí misma.
@@ -739,7 +747,9 @@ export fn line_editor_read(buf: [*c]u8, max: usize) callconv(.c) usize {
         var ed = Editor.init(&global_history.?);
         ed.completer = .{ .collect = collectAll };
         const text = readInteractive(&ed) orelse return 0;
-        if (global_history.?.push(text)) {
+        if (text.ptr == cancel_text.ptr) {
+            cancel_pending = true;
+        } else if (global_history.?.push(text)) {
             if (history_path) |path| History.append(std.fs.cwd(), path, text);
         }
         @memcpy(pending[0..text.len], text);

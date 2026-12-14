@@ -20,6 +20,9 @@
 size_t line_editor_read(char *buf, size_t max);
 #define YY_INPUT(buf, result, max_size) ((result) = line_editor_read((buf), (max_size)))
 
+/* 1 si lo último que entregó el editor es un Ctrl-C (y lo da por atendido). */
+int line_editor_take_cancel(void);
+
 #define OP(token, code)  do { lval->op = (code); return TK_##token; } while (0)
 #define CONV_TO(b)       do { lval->base = (b); return TK_CONV; } while (0)
 
@@ -88,6 +91,9 @@ static void capture_discard(void)
 /* Tras el EOF a media captura se entrega un '\n': el error acaba ahí y no se
    lleva la línea siguiente (en la terminal se puede seguir tras Ctrl-D). */
 static int pending_newline = 0;
+
+/* El último token entregado es CANCEL: yyerror no debe decir nada. */
+static int cancelled = 0;
 
 /* Llaves abiertas menos cerradas en una línea, sin contar los # comentarios #. */
 static int brace_balance(const char *line)
@@ -175,6 +181,23 @@ LOAD        (?i:cargar){WS}"("{WS}\"[^\"\n]*\"{WS}")"
 %%
 
     if (pending_newline) { pending_newline = 0; return '\n'; }
+
+    /* Ctrl-C: el editor lo entrega como un byte 0x03 en su propia línea. Abandona
+       lo que haya a medias: un for, una función o un bloque de varias líneas. */
+<*>\x03\n                           {
+        if (line_editor_take_cancel()) {
+            capture_discard();
+            BEGIN(INITIAL);
+            cancelled = 1;
+            return TK_CANCEL;
+        }
+        yyless(1); /* un 0x03 suelto en un archivo es un carácter más */
+        if (YY_START == INITIAL) {
+            printf("Carácter no reconocido: %s\n", yytext);
+            return TK_ERROR;
+        }
+        capture_append(yytext, yyleng);
+    }
 
 "#"[^#\n]*"#"                       { /* comentario */ }
 [ \t\r]+                            { /* espacios */ }
@@ -326,6 +349,16 @@ LOAD        (?i:cargar){WS}"("{WS}\"[^\"\n]*\"{WS}")"
 }
 
 %%
+
+int lexer_cancelled(void)
+{
+    return cancelled;
+}
+
+void lexer_clear_cancelled(void)
+{
+    cancelled = 0;
+}
 
 YY_BUFFER_STATE lexer_current_buffer(void)
 {
