@@ -10,8 +10,9 @@ static int run_console(void)
 {
     printf("\t\t%sRECONOCEDOR DE EXPRESIONES MATEMÁTICAS%s\n", SCELESTE, NORMAL);
 
-    ParserContext ctx = { .last_result = 0, .is_sub_eval = 0, .nlines = 0 };
+    ParserContext ctx = { .is_sub_eval = EVAL_SESSION };
     yyparse(&ctx);
+    context_release(&ctx);
 
     printf("Se han analizado %s%d%s líneas.\n", NVERDE, ctx.nlines, NORMAL);
     return 0;

@@ -167,7 +167,8 @@ pub const keywords = [_]Candidate{
     .{ .name = "integral", .call = true },          .{ .name = "sum", .call = true },
     .{ .name = "decimales", .call = true },         .{ .name = "ans", .call = false },
     .{ .name = "break", .call = false },            .{ .name = "continue", .call = false },
-    .{ .name = "return", .call = false },
+    .{ .name = "return", .call = false },           .{ .name = "len", .call = true },
+    .{ .name = "ordenar", .call = true },           .{ .name = "media", .call = true },
 };
 
 fn isKeyword(word: []const u8) bool {

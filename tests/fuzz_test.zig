@@ -38,6 +38,9 @@ const corpus = [_][]const u8{
     "f(a) => integral(sum(i, 1, 3, { t = i; t * x * a }), 0, 1)\nf(2)\nsum(i, 1, 3, i = 2)",
     "sum(i, 1, 3, 1 +)\nsum(i, , )\nderiv(x], 3)\nintegral({ 1\n 2 }, 0, 1)\nplot(x # , #, 0, 1)",
     "sum(i, 1, 3, { return i; break })\nsum(2, 3)\nsum(\nplot(x, 0",
+    "v = [1, 2, 3]\nw = v\nw[0] += v[2]\nv[9]++\n--w[1]\nv * w - [1, 2]\n[v, []][0]",
+    "f(a) => { a[0] = 9; return a }\nfor (x in f([1, 2])) { 0 ? [1, x] : [x, 1][x] }\nsum(f([])) + ordenar([2, 1])",
+    "if ([1, 2]) { [1, } else { [2, 3][1]! }\n2^[1, 2][0]^[3\n{ [1, 2]; v = [3, 4] }[1] = 2",
     "cargar(\"no_existe.txt\")\ncargar(\"\")",
     "exit",
 };

@@ -6,6 +6,8 @@
  * @brief Tipos compartidos entre el parser, el lexer y el evaluador.
  */
 
+#include "core/value.h"
+
 #define MAX_ARGS 10
 
 /** Valores de ParserContext.is_sub_eval. */
@@ -26,7 +28,7 @@ enum {
 
 /** Estado de una ejecución de yyparse (la principal o una sub-evaluación). */
 typedef struct {
-    double last_result; /* Último valor calculado */
+    Value last_result;  /* Último valor calculado */
     int is_sub_eval;    /* EVAL_*: distinto de 0 si no hay que mostrar resultados */
     int nlines;         /* Líneas analizadas */
     int skip;           /* > 0 dentro de una rama no elegida de if / ?: */
@@ -35,7 +37,7 @@ typedef struct {
        por analizar, pero va aparte: skip se suma y resta por parejas en cada
        if y ?:, y el salto debe seguir activo al cerrarlos. */
     int jump;
-    double jump_value;  /* El valor de return */
+    Value jump_value;   /* El valor de return */
     int in_loop;        /* Es el cuerpo de un for: admite break y continue */
     int in_function;    /* Es (o está en un for de) una función: admite return */
 } ParserContext;
@@ -53,10 +55,30 @@ static inline void context_fail(ParserContext *ctx)
     ctx->jump = JUMP_ERROR;
 }
 
+/** Guarda el último valor calculado (se queda con la referencia). */
+static inline void context_set_result(ParserContext *ctx, Value value)
+{
+    value_release(ctx->last_result);
+    ctx->last_result = value;
+}
+
+/** Suelta los valores que guarda; al terminar de usar el contexto. */
+static inline void context_release(ParserContext *ctx)
+{
+    value_release(ctx->last_result);
+    value_release(ctx->jump_value);
+    ctx->last_result = ctx->jump_value = value_number(0);
+}
+
 /** Argumentos ya evaluados de una llamada f(a, b, ...). */
 typedef struct {
-    double vals[MAX_ARGS];
+    Value vals[MAX_ARGS];
     int count; /* MAX_ARGS + 1 si la llamada llevaba demasiados */
 } ArgList;
+
+static inline void args_release(const ArgList *args)
+{
+    for (int i = 0; i < args->count && i < MAX_ARGS; i++) value_release(args->vals[i]);
+}
 
 #endif

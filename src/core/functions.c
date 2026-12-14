@@ -8,6 +8,7 @@
 #include "core/symbols.h"
 #include "math/builtins/math_builtins.h"
 #include "math/calculus/calculus.h"
+#include "math/lists/lists.h"
 #include "ui/colors.h"
 #include "ui/format.h"
 
@@ -26,10 +27,27 @@ extern void yy_switch_to_buffer(YY_BUFFER_STATE buffer);
 extern YY_BUFFER_STATE lexer_current_buffer(void);
 extern int yyparse(ParserContext *ctx);
 
-int variable_set(const char *name, double value)
+static void read_only(const char *name)
+{
+    fprintf(stderr, "%s%s es de solo lectura (último resultado)%s\n", PROJO, name, NORMAL);
+}
+
+int variable_set(const char *name, const Value *value)
 {
     if (symbol_set(name, value)) return 1;
-    fprintf(stderr, "%s%s es de solo lectura (último resultado)%s\n", PROJO, name, NORMAL);
+    read_only(name);
+    return 0;
+}
+
+int variable_set_item(const char *name, Value index, int op, Value value, double *old, double *now)
+{
+    Value *variable = symbol_ref(name);
+    if (variable) return value_set_item(variable, index, op, value, old, now);
+    if (symbol_exists(name)) read_only(name);
+    else fprintf(stderr, "%s%s no está definida: cree antes la lista, p. ej. %s = [1, 2]%s\n",
+                 PROJO, name, name, NORMAL);
+    value_release(index);
+    value_release(value);
     return 0;
 }
 
@@ -93,7 +111,7 @@ void source_run(const char *source, ParserContext *ctx)
     char *text = malloc(len + 2);
     if (!text) {
         ctx->errors++;
-        ctx->last_result = NAN;
+        context_set_result(ctx, value_number(NAN));
         return;
     }
     memcpy(text, source, len);
@@ -108,13 +126,13 @@ void source_run(const char *source, ParserContext *ctx)
     free(text);
 }
 
-double source_eval(const char *source, int is_sub_eval, int *errors)
+void source_eval(const char *source, int is_sub_eval, int *errors)
 {
     ParserContext ctx = { .is_sub_eval = is_sub_eval };
-    if (is_sub_eval == EVAL_SESSION) ctx.last_result = symbol_get("ans");
+    if (is_sub_eval == EVAL_SESSION) symbol_get("ans", &ctx.last_result);
     source_run(source, &ctx);
     if (errors) *errors += ctx.errors;
-    return ctx.last_result;
+    context_release(&ctx);
 }
 
 static long calls_made = 0;
@@ -173,32 +191,34 @@ static int call_begin(const char *name)
     return 1;
 }
 
-/* `body` es el contexto con el que se evaluó lo llamado. */
-static double call_end(const ParserContext *body)
+/* `body` es el contexto con el que se evaluó lo llamado; se libera aquí. */
+static Value call_end(ParserContext *body)
 {
     if (body->errors) line_aborted = 1;
     if (--depth == 0) aborting = 0;
-    if (line_aborted) return NAN; /* lo calculado a medias no es un resultado */
-    return body->jump == JUMP_RETURN ? body->jump_value : body->last_result;
+    Value result = line_aborted ? value_number(NAN) /* lo calculado a medias no es un resultado */
+                 : value_copy(body->jump == JUMP_RETURN ? &body->jump_value : &body->last_result);
+    context_release(body);
+    return result;
 }
 
-static double call_user_function(const char *name, const char *def, const ArgList *args)
+static Value call_user_function(const char *name, const char *def, const ArgList *args)
 {
     /* def = "p1,p2|cuerpo" (los parámetros no pueden contener '|') */
     size_t params_len = strcspn(def, "|");
     char *params = malloc(params_len + 1);
-    if (!params) return NAN;
+    if (!params) return value_number(NAN);
     memcpy(params, def, params_len);
     params[params_len] = '\0';
     if (!call_begin(name)) {
         free(params);
-        return NAN;
+        return value_number(NAN);
     }
 
     symbol_scope_push();
     int count = 0;
     for (char *param = strtok(params, ","); param && count < args->count; param = strtok(NULL, ","))
-        symbol_set_local(param, args->vals[count++]);
+        symbol_set_local(param, &args->vals[count++]);
     free(params);
 
     ParserContext body = { .is_sub_eval = EVAL_BODY, .in_function = 1 };
@@ -207,9 +227,9 @@ static double call_user_function(const char *name, const char *def, const ArgLis
     return call_end(&body);
 }
 
-double expression_eval(const char *name, const char *source, const char *var, double value, int *errors)
+Value expression_eval(const char *name, const char *source, const char *var, double value, int *errors)
 {
-    if (!call_begin(name)) return NAN;
+    if (!call_begin(name)) return value_number(NAN);
     if (var) symbol_scope_push_inner(var, value);
     ParserContext body = { .is_sub_eval = EVAL_BODY };
     source_run(source, &body);
@@ -218,27 +238,33 @@ double expression_eval(const char *name, const char *source, const char *var, do
     return call_end(&body);
 }
 
-double function_call(const char *name, const ArgList *args)
+Value function_call(const char *name, const ArgList *args)
 {
-    double result;
+    Value result;
     if (args->count > MAX_ARGS) {
         fprintf(stderr, "%s%s: demasiados argumentos (máximo %d)%s\n", PROJO, name, MAX_ARGS, NORMAL);
-        return NAN;
+        return value_number(NAN);
     }
-    if (evaluate_builtin(name, args->vals, args->count, &result)) return result;
+    if (evaluate_builtin_values(name, args, &result)) return result;
 
     const char *def = function_get(name);
     if (def) return call_user_function(name, def, args);
 
-    if (builtin_exists(name) && !symbol_exists(name)) {
+    /* Con una variable que se llame así, media(3) sigue siendo media * 3. */
+    int exists = symbol_exists(name);
+    if ((!exists || (args->count > 0 && args->vals[0].list)) && evaluate_list_function(name, args, &result))
+        return result;
+
+    if (!exists && higher_order_usage(name)) return value_number(NAN);
+    if (!exists && (builtin_exists(name) || list_function_exists(name))) {
         fprintf(stderr, "%s%s: no admite %d argumento%s%s\n", PROJO, name,
                 args->count, args->count == 1 ? "" : "s", NORMAL);
-        return NAN;
+        return value_number(NAN);
     }
     if (args->count == 0) {
         fprintf(stderr, "%s%s() no es una función sin argumentos%s\n", PROJO, name, NORMAL);
-        return NAN;
+        return value_number(NAN);
     }
-    if (!symbol_exists(name) && higher_order_usage(name)) return NAN;
-    return symbol_get(name) * args->vals[0];
+    symbol_get(name, &result);
+    return value_operate('*', result, value_copy(&args->vals[0]));
 }

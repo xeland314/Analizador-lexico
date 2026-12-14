@@ -41,6 +41,7 @@ printf '1 ++ 2\n' > "$TMP/mal.txt"
 
 check "variables y funciones"  42   "$(printf 'x = 5\nf(a) => a * 2\nf(x) + 32\n' | calc --no-color | sed -n 's/^\t>>\t//p')"
 check "-e"                     4    "$(calc -e '2 + 2')"
+check "listas"                 "[2, 4] 6" "$(calc -e '2 * [1, 2]' -e 'sum(ans)' | xargs)"
 check "-e con signo"           -3   "$(calc -e '-3')"
 check "-e en UTF-8"            0.5  "$(calc -e 'sin(30º)')"
 check "varios -e, con ans"     "4 12" "$(calc -e '2 + 2' -e 'ans * 3' | xargs)"

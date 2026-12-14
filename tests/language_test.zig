@@ -12,7 +12,7 @@ test "Cuenta de líneas, líneas vacías y fin de entrada" {
     // Sin `exit`: el análisis termina al llegar al final del texto.
     const ctx = try h.run("1+1\n\n\n2*3\n");
     try expectEqual(@as(c_int, 4), ctx.nlines);
-    try expect(h.approxEq(6, ctx.last_result));
+    try expect(h.approxEq(6, ctx.last_result.number));
 
     // Entrada vacía y solo saltos de línea son válidas.
     try expectEqual(@as(c_int, 0), (try h.run("")).nlines);
@@ -21,13 +21,13 @@ test "Cuenta de líneas, líneas vacías y fin de entrada" {
 
 test "exit detiene el análisis" {
     const ctx = try h.run("10\nexit\n99\n");
-    try expect(h.approxEq(10, ctx.last_result));
+    try expect(h.approxEq(10, ctx.last_result.number));
     try expectEqual(@as(c_int, 1), ctx.nlines);
 
     // Sinónimos e insensible a mayúsculas, incluso sin salto de línea final.
-    try expect(h.approxEq(7, (try h.run("7\nEXIT")).last_result));
-    try expect(h.approxEq(7, (try h.run("7\nclose\n8\n")).last_result));
-    try expect(h.approxEq(7, (try h.run("7\nEnd\n8\n")).last_result));
+    try expect(h.approxEq(7, (try h.run("7\nEXIT")).last_result.number));
+    try expect(h.approxEq(7, (try h.run("7\nclose\n8\n")).last_result.number));
+    try expect(h.approxEq(7, (try h.run("7\nEnd\n8\n")).last_result.number));
 }
 
 test "Comentarios" {
@@ -48,7 +48,7 @@ test "Recuperación de errores" {
     try expectApprox(5, "@\n5");
     // Varios errores seguidos tampoco cuelgan el parser.
     const ctx = try h.run("2x 3y 4z\n)\n]\n}\n7\n");
-    try expect(h.approxEq(7, ctx.last_result));
+    try expect(h.approxEq(7, ctx.last_result.number));
     try expectEqual(@as(c_int, 5), ctx.nlines);
 }
 
@@ -95,7 +95,7 @@ extern fn help_topic_name(i: usize) ?[*:0]const u8;
 test "Ayuda por temas" {
     // `help` y `help <tema>` son comandos válidos que no alteran el resultado.
     const ctx = try h.run("1\nhelp\nhelp bases\ninfo control\nhelp nada\nhelp todo\n2\n");
-    try expect(h.approxEq(2, ctx.last_result));
+    try expect(h.approxEq(2, ctx.last_result.number));
     try expectEqual(@as(c_int, 0), ctx.errors);
     // Todos los temas existen, y basta un prefijo sin distinguir mayúsculas.
     var i: usize = 0;
@@ -296,7 +296,7 @@ test "else if encadenado" {
     try expectApprox(0, "eia");
     const ctx = try h.run("if (0) {1} else if (0) {2} else if (1) {3} else {4}\nif (1) {1} else if (1) {2}\n");
     try expectEqual(@as(c_int, 0), ctx.skip);
-    try expect(h.approxEq(1, ctx.last_result));
+    try expect(h.approxEq(1, ctx.last_result.number));
 }
 
 // --- for ---------------------------------------------------------------------
@@ -482,7 +482,7 @@ test "Una línea con error no tiene efectos" {
     try expectApprox(4, "ef_x = 4\nef_x = 1 ++ 2\nef_x");
     // La última línea vale aunque no acabe en salto de línea.
     const ctx = try h.run("1\n2 + 2");
-    try expect(h.approxEq(4, ctx.last_result));
+    try expect(h.approxEq(4, ctx.last_result.number));
     try expectEqual(@as(c_int, 2), ctx.nlines);
 }
 
@@ -616,7 +616,7 @@ test "ans con cargar, y for con ans" {
     try expectApprox(7, "ans_c");
     // El for clásico se detiene en la primera asignación fallida.
     const ctx = try h.run("6\nfor (ans = 0; ans < 9; ans++) { 1 }\nans\n");
-    try expect(h.approxEq(6, ctx.last_result));
+    try expect(h.approxEq(6, ctx.last_result.number));
 }
 
 test "EOF a mitad de una función o de un for" {
@@ -718,7 +718,7 @@ test "break, continue y return fuera de lugar" {
         try expectErrors(1, try std.fmt.bufPrint(&buf, "{s}\n", .{word}));
         const ctx = try h.run(try std.fmt.bufPrint(&buf, "bf = 1\n5\n{{ {s}; bf = 2\n bf = 3 }}\nbf = {{ {s}; 4 }}\n9 + {{ {s} }}\nbf_a = ans\nbf\n", .{ word, word, word }));
         try expectEqual(@as(c_int, 3), ctx.errors);
-        try expect(h.approxEq(1, ctx.last_result));
+        try expect(h.approxEq(1, ctx.last_result.number));
         try expectApprox(5, "bf_a"); // ans no cambia
     }
     // Un return en un for de la consola detiene el bucle.
@@ -830,8 +830,8 @@ test "Expresión en línea con errores" {
     var buf: [512]u8 = undefined;
     for (bad) |expr| {
         const ctx = try h.run(try std.fmt.bufPrint(&buf, "ee = 1\nee = {s}\nee\n", .{expr}));
-        if (ctx.errors != 1 or ctx.last_result != 1) {
-            std.debug.print("{s}: {d} errores, ee = {d}\n", .{ expr, ctx.errors, ctx.last_result });
+        if (ctx.errors != 1 or ctx.last_result.number != 1) {
+            std.debug.print("{s}: {d} errores, ee = {d}\n", .{ expr, ctx.errors, ctx.last_result.number });
             return error.TestUnexpectedResult;
         }
     }

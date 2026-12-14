@@ -14,13 +14,13 @@
 
 /**
  * Ejecuta un for completo tal como lo captura el lexer:
- *   "for (init; cond; paso) { ... }"  o  "for (x in [a, b, ...]) { ... }"
+ *   "for (init; cond; paso) { ... }"  o  "for (x in lista) { ... }"
  * `ctx` es el contexto donde aparece el for: un return en el cuerpo lo termina
  * y queda pendiente en él.
  * @return el valor de la última vuelta que llegó al final del cuerpo, sin
  *         contar las que cortó break o continue (0 si no hubo ninguna).
  */
-double loop_run(ParserContext *ctx, const char *text);
+Value loop_run(ParserContext *ctx, const char *text);
 
 /**
  * Ejecuta un archivo línea a línea, como si se tecleara. Con EVAL_QUIET

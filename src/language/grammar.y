@@ -63,13 +63,25 @@
     void lexer_clear_cancelled(void);
 
     static void   end_line(ParserContext *ctx);
-    static void   show_result(ParserContext *ctx, double value);
+    static void   show_result(ParserContext *ctx, Value value);
     static void   set_decimals(double n);
     static void   run_file(ParserContext *ctx, const char *path);
-    static void   print_value(ParserContext *ctx, double value);
-    static void   jump(ParserContext *ctx, int kind, double value);
-    static double assign(ParserContext *ctx, char *name, int op, double value);
-    static double increment(ParserContext *ctx, char *name, int delta, int postfix);
+    static void   print_value(ParserContext *ctx, const Value *value);
+    static void   convert(int base, const Value *value);
+    static void   jump(ParserContext *ctx, int kind, Value value);
+    static int    condition(ParserContext *ctx, const Value *value);
+    static Value  choose(int first, Value a, Value b);
+    static Value  pair(ParserContext *ctx, Value a, Value b);
+    static Value  variable(ParserContext *ctx, char *name);
+    static Value  item(ParserContext *ctx, Value list, Value index);
+    static Value  call(ParserContext *ctx, char *name, const ArgList *args);
+    static Value  assign(ParserContext *ctx, char *name, int op, Value value);
+    static Value  assign_item(ParserContext *ctx, char *name, Value index, int op, Value value);
+    static Value  increment(ParserContext *ctx, char *name, int delta, int postfix);
+    static Value  increment_item(ParserContext *ctx, char *name, Value index, int delta, int postfix);
+    static double negate(double x);
+    static double logical_not(double x);
+    static double to_radians(double x);
 }
 
 %define api.pure full
@@ -83,6 +95,7 @@
 %expect 0
 
 %union {
+    Value   value; /* quien lo reduce es su dueño: ver value.h */
     double  real;
     char   *id;
     int     op;    /* código de operador (ver operators.h) o +1/-1 en INCDEC */
@@ -126,10 +139,13 @@
 %token <op>   INCDEC    "operador ++ --"
 %token <base> CONV      "conversión de base"
 
-%type <real> Expr Assignment Statement Block StatementList IfHead IfExpr ElseBranch Command
-%type <args> Args
+%type <value> Expr Items Assignment Statement Block StatementList IfExpr ElseBranch Command
+%type <op>    IfHead
+%type <args>  Args
 
 %destructor { free($$); } <id>
+%destructor { value_release($$); } <value>
+%destructor { args_release(&$$); } <args>
 
 /* De menor a mayor precedencia */
 %right '?' ':'
@@ -143,6 +159,9 @@
 %precedence UNARY
 %right POWOP
 %precedence '!' DEGREES
+/* "v [": el índice se lee con el nombre, para poder asignar v[i] = x. */
+%precedence NAME
+%precedence '['
 
 %%
 
@@ -176,9 +195,9 @@ Line
     ;
 
 LineBody
-    :   Assignment      { if (!context_idle(ctx)) ctx->last_result = $1; }
-    |   Expr            { if (!context_idle(ctx)) show_result(ctx, $1); }
-    |   Command
+    :   Assignment      { if (context_idle(ctx)) value_release($1); else context_set_result(ctx, $1); }
+    |   Expr            { if (context_idle(ctx)) value_release($1); else show_result(ctx, $1); }
+    |   Command         { value_release($1); }
     ;
 
 /* Los comandos también pueden ir dentro de un bloque (y por tanto en el
@@ -186,70 +205,85 @@ LineBody
    salvo print, que vale lo que imprime, y for, que vale lo que valió su
    cuerpo en la última vuelta que llegó al final. */
 Command
-    :   TABLE                   { $$ = 0; if (!context_idle(ctx)) symbol_print_table(); }
-    |   HELP                    { $$ = 0; if (!context_idle(ctx)) show_help(); }
-    |   HELP_TOPIC              { $$ = 0; if (!context_idle(ctx)) show_help_topic($1); free($1); }
-    |   DECIMALS ')'            { $$ = 0; if (!context_idle(ctx)) format_reset_decimals(); }
-    |   DECIMALS Expr ')'       { $$ = 0; if (!context_idle(ctx)) set_decimals($2); }
-    |   PRINTLINE '(' ')'       { $$ = 0; if (!context_idle(ctx)) print_separator(); }
-    |   PRINT '(' Expr ')'      { $$ = $3; if (!context_idle(ctx)) print_value(ctx, $3); }
-    |   CONV '(' Expr ')'       { $$ = 0; if (!context_idle(ctx)) print_conversion($1, $3); }
-    |   FUNCDEF                 { $$ = 0; if (!context_idle(ctx)) function_define_from_text($1); free($1); }
-    |   FOR                     { $$ = context_idle(ctx) ? 0 : loop_run(ctx, $1); free($1); }
-    |   LOAD                    { $$ = 0; if (!context_idle(ctx)) run_file(ctx, $1); free($1); }
-    |   PLOT Args ')'           { $$ = 0; if (!context_idle(ctx)) plot_function(ctx, $1, &$2); free($1); }
-    |   BREAK                   { $$ = 0; jump(ctx, JUMP_BREAK, 0); }
-    |   CONTINUE                { $$ = 0; jump(ctx, JUMP_CONTINUE, 0); }
-    |   RETURN                  { $$ = 0; jump(ctx, JUMP_RETURN, 0); }
-    |   RETURN Expr             { $$ = $2; jump(ctx, JUMP_RETURN, $2); }
+    :   TABLE                   { $$ = value_number(0); if (!context_idle(ctx)) symbol_print_table(); }
+    |   HELP                    { $$ = value_number(0); if (!context_idle(ctx)) show_help(); }
+    |   HELP_TOPIC              { $$ = value_number(0); if (!context_idle(ctx)) show_help_topic($1); free($1); }
+    |   DECIMALS ')'            { $$ = value_number(0); if (!context_idle(ctx)) format_reset_decimals(); }
+    |   DECIMALS Expr ')'       { $$ = value_number(0); if (!context_idle(ctx)) set_decimals($2.number); value_release($2); }
+    |   PRINTLINE '(' ')'       { $$ = value_number(0); if (!context_idle(ctx)) print_separator(); }
+    |   PRINT '(' Expr ')'      { $$ = $3; if (!context_idle(ctx)) print_value(ctx, &$3); }
+    |   CONV '(' Expr ')'       { $$ = value_number(0); if (!context_idle(ctx)) convert($1, &$3); value_release($3); }
+    |   FUNCDEF                 { $$ = value_number(0); if (!context_idle(ctx)) function_define_from_text($1); free($1); }
+    |   FOR                     { $$ = context_idle(ctx) ? value_number(0) : loop_run(ctx, $1); free($1); }
+    |   LOAD                    { $$ = value_number(0); if (!context_idle(ctx)) run_file(ctx, $1); free($1); }
+    |   PLOT Args ')'           { $$ = value_number(0); if (!context_idle(ctx)) plot_function(ctx, $1, &$2); free($1); args_release(&$2); }
+    |   BREAK                   { $$ = value_number(0); jump(ctx, JUMP_BREAK, $$); }
+    |   CONTINUE                { $$ = value_number(0); jump(ctx, JUMP_CONTINUE, $$); }
+    |   RETURN                  { $$ = value_number(0); jump(ctx, JUMP_RETURN, $$); }
+    |   RETURN Expr             { $$ = value_number(0); jump(ctx, JUMP_RETURN, $2); }
     ;
 
 Assignment
-    :   ID ASSIGN Expr          { $$ = assign(ctx, $1, $2, $3); }
+    :   ID ASSIGN Expr                  { $$ = assign(ctx, $1, $2, $3); }
+    |   ID '[' Expr ']' ASSIGN Expr     { $$ = assign_item(ctx, $1, $3, $5, $6); }
     ;
 
+/* Sin ejecutar (context_idle) no se crea ninguna lista: todo lo que se calcula
+   son números, y así las operaciones no pueden dar errores de listas. */
 Expr
-    :   NUM
-    |   ID                      { $$ = symbol_get($1); free($1); }
-    |   ID '(' Args ')'         { $$ = context_idle(ctx) ? 0 : function_call($1, &$3); free($1); }
-    |   ID '(' ')'              {
-            ArgList none = { .count = 0 };
-            $$ = context_idle(ctx) ? 0 : function_call($1, &none);
+    :   NUM                     { $$ = value_number($1); }
+    |   ID %prec NAME           { $$ = variable(ctx, $1); }
+    |   ID '[' Expr ']'         { $$ = item(ctx, variable(ctx, $1), $3); }
+    |   Expr '[' Expr ']'       { $$ = item(ctx, $1, $3); }
+    |   ID '(' Args ')'         { $$ = call(ctx, $1, &$3); args_release(&$3); }
+    |   ID '(' ')'              { ArgList none = { .count = 0 }; $$ = call(ctx, $1, &none); }
+    |   HOF Args ')'            {
+            $$ = value_number(context_idle(ctx) ? 0 : higher_order_call(ctx, $1, &$2));
             free($1);
+            args_release(&$2);
         }
-    |   HOF Args ')'            { $$ = context_idle(ctx) ? 0 : higher_order_call(ctx, $1, &$2); free($1); }
-    |   SUM                     { $$ = context_idle(ctx) ? 0 : sum_expression(ctx, $1); free($1); }
+    |   SUM                     { $$ = value_number(context_idle(ctx) ? 0 : sum_expression(ctx, $1)); free($1); }
     |   ID INCDEC               { $$ = increment(ctx, $1, $2, 1); }
-    |   INCDEC ID               { $$ = increment(ctx, $2, $1, 0); }
+    |   INCDEC ID %prec NAME    { $$ = increment(ctx, $2, $1, 0); }
+    |   ID '[' Expr ']' INCDEC  { $$ = increment_item(ctx, $1, $3, $5, 1); }
+    |   INCDEC ID '[' Expr ']'  { $$ = increment_item(ctx, $2, $4, $1, 0); }
     |   '(' Expr ')'            { $$ = $2; }
-    |   '[' Expr ']'            { $$ = $2; }
-    |   '|' Expr '|'            { $$ = fabs($2); }
+    |   '[' Expr ']'            { $$ = $2; } /* agrupa; también es la lista de un elemento */
+    |   '[' Items ']'           { $$ = $2; }
+    |   '[' ']'                 { $$ = context_idle(ctx) ? value_number(0) : value_new_list(0); }
+    |   '|' Expr '|'            { $$ = value_map($2, fabs); }
     |   Block
     |   IfExpr
-    |   ADDOP Expr %prec UNARY  { $$ = ($1 == '-') ? -$2 : $2; }
-    |   '!' Expr %prec UNARY    { $$ = !to_int($2); }
-    |   Expr '!'                { $$ = factorial($1); }
-    |   Expr DEGREES            { $$ = $1 * M_PI / 180.0; }
-    |   Expr OROP  Expr         { $$ = apply_operator($2, $1, $3); }
-    |   Expr XOR   Expr         { $$ = apply_operator($2, $1, $3); }
-    |   Expr AND   Expr         { $$ = apply_operator($2, $1, $3); }
-    |   Expr EQOP  Expr         { $$ = apply_operator($2, $1, $3); }
-    |   Expr RELOP Expr         { $$ = apply_operator($2, $1, $3); }
-    |   Expr ADDOP Expr         { $$ = apply_operator($2, $1, $3); }
-    |   Expr MULOP Expr         { $$ = apply_operator($2, $1, $3); }
-    |   Expr POWOP Expr         { $$ = apply_operator($2, $1, $3); }
-    |   Expr '?'                { ctx->skip += !$1; }
-        Expr ':'                { ctx->skip += (int)!!$1 - !$1; }
-        Expr                    { ctx->skip -= !!$1; $$ = $1 ? $4 : $7; }
+    |   ADDOP Expr %prec UNARY  { $$ = $1 == '-' ? value_map($2, negate) : $2; }
+    |   '!' Expr %prec UNARY    { $$ = value_map($2, logical_not); }
+    |   Expr '!'                { $$ = value_map($1, factorial); }
+    |   Expr DEGREES            { $$ = value_map($1, to_radians); }
+    |   Expr OROP  Expr         { $$ = value_operate($2, $1, $3); }
+    |   Expr XOR   Expr         { $$ = value_operate($2, $1, $3); }
+    |   Expr AND   Expr         { $$ = value_operate($2, $1, $3); }
+    |   Expr EQOP  Expr         { $$ = value_operate($2, $1, $3); }
+    |   Expr RELOP Expr         { $$ = value_operate($2, $1, $3); }
+    |   Expr ADDOP Expr         { $$ = value_operate($2, $1, $3); }
+    |   Expr MULOP Expr         { $$ = value_operate($2, $1, $3); }
+    |   Expr POWOP Expr         { $$ = value_operate($2, $1, $3); }
+    |   Expr '?' <op>{ $$ = condition(ctx, &$1); ctx->skip += !$$; }[yes]
+        Expr ':'                { ctx->skip += $yes - !$yes; }
+        Expr                    { ctx->skip -= $yes; value_release($1); $$ = choose($yes, $4, $7); }
+    ;
+
+/* Dos o más elementos. */
+Items
+    :   Expr ',' Expr           { $$ = pair(ctx, $1, $3); }
+    |   Items ',' Expr          { $$ = value_append($1, $3); }
     ;
 
 /* if (c) {..} [else {..} | else if (d) {..} ...]: la rama else se analiza
    con ctx->skip si la condición fue cierta; un "else if" encadenado abre su
    propio IfHead dentro de ella. */
 IfExpr
-    :   IfHead Block            { ctx->skip -= !$1; $$ = $1 ? $2 : 0; }
-    |   IfHead Block ELSE       { ctx->skip += (int)!!$1 - !$1; }
-        ElseBranch              { ctx->skip -= !!$1; $$ = $1 ? $2 : $5; }
+    :   IfHead Block            { ctx->skip -= !$1; $$ = choose($1, $2, value_number(0)); }
+    |   IfHead Block ELSE       { ctx->skip += $1 - !$1; }
+        ElseBranch              { ctx->skip -= $1; $$ = choose($1, $2, $5); }
     ;
 
 ElseBranch
@@ -257,9 +291,9 @@ ElseBranch
     |   IfExpr
     ;
 
-/* Evalúa la condición y, si es falsa, desactiva los efectos del bloque "then". */
+/* Evalúa la condición (0 o 1) y, si es falsa, desactiva los efectos del bloque "then". */
 IfHead
-    :   IF '(' Expr ')'         { $$ = ($3 != 0); ctx->skip += !$$; }
+    :   IF '(' Expr ')'         { $$ = condition(ctx, &$3); ctx->skip += !$$; value_release($3); }
     ;
 
 Args
@@ -267,6 +301,7 @@ Args
     |   Args ',' Expr           {
             $$ = $1;
             if ($$.count < MAX_ARGS) $$.vals[$$.count] = $3;
+            else                     value_release($3);
             if ($$.count <= MAX_ARGS) $$.count++;
         }
     ;
@@ -279,7 +314,7 @@ Block
 StatementList
     :   Statement                           { $$ = $1; }
     |   StatementList Separator             { $$ = $1; }
-    |   StatementList Separator Statement   { $$ = $3; }
+    |   StatementList Separator Statement   { $$ = $3; value_release($1); }
     ;
 
 Statement
@@ -379,7 +414,7 @@ static void end_line(ParserContext *ctx)
     /* En un cuerpo el salto sigue pendiente hasta que lo atienda quien lo evalúa. */
     if (ctx->is_sub_eval != EVAL_BODY) ctx->jump = JUMP_NONE;
     if (ctx->is_sub_eval) return;
-    symbol_set_ans(ctx->last_result);
+    symbol_set_ans(&ctx->last_result);
     function_budget_reset();
 }
 
@@ -387,7 +422,10 @@ static void run_file(ParserContext *ctx, const char *path)
 {
     load_file(path, ctx->is_sub_eval ? EVAL_QUIET : EVAL_SESSION);
     /* El último resultado del archivo pasa a ser el de la sesión. */
-    if (!ctx->is_sub_eval) ctx->last_result = symbol_get("ans");
+    if (ctx->is_sub_eval) return;
+    Value ans;
+    symbol_get("ans", &ans);
+    context_set_result(ctx, ans);
 }
 
 static void set_decimals(double n)
@@ -396,61 +434,150 @@ static void set_decimals(double n)
         fprintf(stderr, "%sdecimales: se esperaba un entero de 0 a %d%s\n", PROJO, FORMAT_MAX_DECIMALS, NORMAL);
 }
 
-static void show_result(ParserContext *ctx, double value)
+static void show_result(ParserContext *ctx, Value value)
 {
-    if (ctx->is_sub_eval) ctx->last_result = value;
-    else                  print_value(ctx, value);
+    if (!ctx->is_sub_eval) print_value(ctx, &value);
+    context_set_result(ctx, value);
 }
 
 /* print() muestra el valor siempre, también dentro de funciones y bucles. */
-static void print_value(ParserContext *ctx, double value)
+static void print_value(ParserContext *ctx, const Value *value)
 {
-    char text[FORMAT_BUFFER];
-    ctx->last_result = value;
-    if (format_is_plain()) {
-        printf("%s\n", format_number(text, sizeof text, value));
-        return;
-    }
-    printf("%s\t>>\t%s%s%s\n", NAMARILLO, CAZUL, format_number(text, sizeof text, value), NORMAL);
+    context_set_result(ctx, value_copy(value));
+    if (!format_is_plain()) printf("%s\t>>\t%s", NAMARILLO, CAZUL);
+    value_print(value);
+    printf("%s\n", format_is_plain() ? "" : NORMAL);
+}
+
+static void convert(int base, const Value *value)
+{
+    for (size_t i = 0; i < value_count(value); i++) print_conversion(base, value_items(value)[i]);
 }
 
 /* break, continue o return: solo se apunta; ver ParserContext.jump. */
-static void jump(ParserContext *ctx, int kind, double value)
+static void jump(ParserContext *ctx, int kind, Value value)
 {
-    if (context_idle(ctx)) return;
-    if (kind == JUMP_RETURN ? ctx->in_function : ctx->in_loop) {
-        ctx->jump = kind;
-        ctx->jump_value = value;
-        return;
+    if (!context_idle(ctx)) {
+        if (kind == JUMP_RETURN ? ctx->in_function : ctx->in_loop) {
+            ctx->jump = kind;
+            ctx->jump_value = value;
+            return;
+        }
+        fprintf(stderr, "%s%s%s\n", PROJO,
+                kind == JUMP_RETURN   ? "return solo se puede usar en el cuerpo de una función"
+                : kind == JUMP_BREAK  ? "break solo se puede usar en el cuerpo de un for"
+                                      : "continue solo se puede usar en el cuerpo de un for",
+                NORMAL);
+        context_fail(ctx);
     }
-    fprintf(stderr, "%s%s%s\n", PROJO,
-            kind == JUMP_RETURN   ? "return solo se puede usar en el cuerpo de una función"
-            : kind == JUMP_BREAK  ? "break solo se puede usar en el cuerpo de un for"
-                                  : "continue solo se puede usar en el cuerpo de un for",
-            NORMAL);
-    context_fail(ctx);
+    value_release(value);
+}
+
+static int condition(ParserContext *ctx, const Value *value)
+{
+    return context_idle(ctx) ? 0 : value_truth(value_copy(value));
+}
+
+static Value choose(int first, Value a, Value b)
+{
+    value_release(first ? b : a);
+    return first ? a : b;
+}
+
+static Value pair(ParserContext *ctx, Value a, Value b)
+{
+    Value list = value_pair(a, b);
+    if (!context_idle(ctx)) return list;
+    value_release(list);
+    return value_number(0);
+}
+
+static Value variable(ParserContext *ctx, char *name)
+{
+    Value value = value_number(0);
+    if (!context_idle(ctx)) symbol_get(name, &value);
+    free(name);
+    return value;
+}
+
+static Value item(ParserContext *ctx, Value list, Value index)
+{
+    if (!context_idle(ctx)) return value_index(list, index);
+    value_release(list);
+    value_release(index);
+    return value_number(0);
+}
+
+static Value call(ParserContext *ctx, char *name, const ArgList *args)
+{
+    Value result = context_idle(ctx) ? value_number(0) : function_call(name, args);
+    free(name);
+    return result;
 }
 
 /* op es '=' para la asignación simple o el operador de +=, -=, *=, /=. */
-static double assign(ParserContext *ctx, char *name, int op, double value)
+static Value assign(ParserContext *ctx, char *name, int op, Value value)
 {
-    if (op != '=') value = apply_operator(op, symbol_get(name), value);
-    if (!context_idle(ctx) && !variable_set(name, value)) {
-        value = symbol_get(name);
-        ctx->errors++;
+    if (!context_idle(ctx)) {
+        if (op != '=') {
+            Value old;
+            symbol_get(name, &old);
+            value = value_operate(op, old, value);
+        }
+        if (!variable_set(name, &value)) {
+            value_release(value);
+            symbol_get(name, &value);
+            ctx->errors++;
+        }
     }
     free(name);
     return value;
 }
 
-/* x++ / x-- devuelven el valor previo; ++x / --x el nuevo. */
-static double increment(ParserContext *ctx, char *name, int delta, int postfix)
+/* Cambia name[index] (ver value_set_item); *old y *now son NAN si no se pudo. */
+static void change_item(ParserContext *ctx, char *name, Value index, int op, Value value, double *old, double *now)
 {
-    double old = symbol_get(name), value = old + delta;
-    if (!context_idle(ctx) && !variable_set(name, value)) {
-        value = old;
-        ctx->errors++;
+    *old = *now = NAN;
+    if (context_idle(ctx)) {
+        value_release(index);
+        value_release(value);
+    } else {
+        ctx->errors += !variable_set_item(name, index, op, value, old, now);
     }
     free(name);
-    return postfix ? old : value;
 }
+
+static Value assign_item(ParserContext *ctx, char *name, Value index, int op, Value value)
+{
+    double old, now;
+    change_item(ctx, name, index, op, value, &old, &now);
+    return value_number(now);
+}
+
+static Value increment_item(ParserContext *ctx, char *name, Value index, int delta, int postfix)
+{
+    double old, now;
+    change_item(ctx, name, index, '+', value_number(delta), &old, &now);
+    return value_number(postfix ? old : now);
+}
+
+/* x++ / x-- devuelven el valor previo; ++x / --x el nuevo. */
+static Value increment(ParserContext *ctx, char *name, int delta, int postfix)
+{
+    Value old = value_number(0), now = old;
+    if (!context_idle(ctx)) {
+        symbol_get(name, &old);
+        now = value_operate('+', value_copy(&old), value_number(delta));
+        if (!variable_set(name, &now)) {
+            value_release(now);
+            now = value_copy(&old);
+            ctx->errors++;
+        }
+    }
+    free(name);
+    return choose(postfix, old, now);
+}
+
+static double negate(double x)      { return -x; }
+static double logical_not(double x) { return !to_int(x); }
+static double to_radians(double x)  { return x * M_PI / 180.0; }
