@@ -79,20 +79,33 @@ static int loop_depth = 0;
 static long loop_iterations = 0;
 static int loop_aborting = 0;
 
-/* Evalúa un trozo de la cabecera; 0 si hubo errores de sintaxis. */
-static int eval_piece(const char *text, double *value)
+/* Un return dentro del for termina también a quien lo contiene. */
+static int pass_return(ParserContext *ctx, const ParserContext *inner)
 {
-    int errors = 0;
-    *value = source_eval(text, EVAL_BODY, &errors);
-    if (errors) {
-        report("for detenido: error en la cabecera: ", text);
-        loop_aborting = 1;
-    }
-    return errors == 0;
+    if (inner->jump != JUMP_RETURN) return 0;
+    ctx->jump = JUMP_RETURN;
+    ctx->jump_value = inner->jump_value;
+    return 1;
 }
 
-/* Una iteración del cuerpo; 0 si hay que parar el bucle. */
-static int run_body(const char *body, double *last)
+/* Evalúa un trozo de la cabecera; 0 si hay que parar el bucle. */
+static int eval_piece(ParserContext *ctx, const char *text, double *value)
+{
+    /* Sin in_loop: la cabecera no es parte del cuerpo de ningún for. */
+    ParserContext piece = { .is_sub_eval = EVAL_BODY, .in_function = ctx->in_function };
+    source_run(text, &piece);
+    *value = piece.last_result;
+    if (piece.errors) {
+        report("for detenido: error en la cabecera: ", text);
+        loop_aborting = 1;
+        return 0;
+    }
+    return !pass_return(ctx, &piece);
+}
+
+/* Una iteración del cuerpo; 0 si hay que parar el bucle. *last solo cambia si
+   la vuelta llega al final: el valor de una cortada a medias no significa nada. */
+static int run_body(ParserContext *ctx, const char *body, double *last)
 {
     if (loop_aborting) return 0;
     if (++loop_iterations > LOOP_MAX_ITERATIONS) {
@@ -102,34 +115,36 @@ static int run_body(const char *body, double *last)
     }
     /* Un cuerpo vacío "{ }" no es un bloque válido: no hay nada que analizar. */
     if (is_blank_range(body + 1, body + strlen(body) - 1)) return 1;
-    int errors = 0;
-    *last = source_eval(body, EVAL_BODY, &errors);
-    if (errors) {
+    ParserContext turn = { .is_sub_eval = EVAL_BODY, .in_loop = 1, .in_function = ctx->in_function };
+    source_run(body, &turn);
+    if (turn.errors) {
         report("for detenido: error en el cuerpo", NULL);
         loop_aborting = 1;
         return 0;
     }
+    if (turn.jump == JUMP_BREAK || pass_return(ctx, &turn)) return 0;
+    if (turn.jump == JUMP_NONE) *last = turn.last_result;
     return !loop_aborting;
 }
 
 /* for (init; cond; paso) { ... } — cualquier parte puede ir vacía. */
-static double loop_classic(const char *init, const char *cond, const char *step, const char *body)
+static double loop_classic(ParserContext *ctx, const char *init, const char *cond, const char *step, const char *body)
 {
     double last = 0, value;
-    if (!is_blank(init) && !eval_piece(init, &value)) return last;
+    if (!is_blank(init) && !eval_piece(ctx, init, &value)) return last;
     for (;;) {
         if (!is_blank(cond)) {
-            if (!eval_piece(cond, &value)) break;
+            if (!eval_piece(ctx, cond, &value)) break;
             if (value == 0) break;
         }
-        if (!run_body(body, &last)) break;
-        if (!is_blank(step) && !eval_piece(step, &value)) break;
+        if (!run_body(ctx, body, &last)) break;
+        if (!is_blank(step) && !eval_piece(ctx, step, &value)) break;
     }
     return last;
 }
 
 /* for (x in [a, b, c]) { ... } — la lista se evalúa entera antes de empezar. */
-static double loop_elements(const char *header, const char *body)
+static double loop_elements(ParserContext *ctx, const char *header, const char *body)
 {
     double last = 0;
     const char *s = header;
@@ -172,7 +187,7 @@ static double loop_elements(const char *header, const char *body)
             report("for: elemento vacío en la lista: ", header);
             ok = 0;
         }
-        if (ok) ok = eval_piece(text, &values[count++]);
+        if (ok) ok = eval_piece(ctx, text, &values[count++]);
         free(text);
         if (comma == close) break;
         item = comma + 1;
@@ -180,14 +195,14 @@ static double loop_elements(const char *header, const char *body)
 
     for (int i = 0; ok && i < count; i++) {
         if (!variable_set(name, values[i])) break;
-        if (!run_body(body, &last)) break;
+        if (!run_body(ctx, body, &last)) break;
     }
     free(values);
     free(name);
     return last;
 }
 
-double loop_run(const char *text)
+double loop_run(ParserContext *ctx, const char *text)
 {
     /* text = "for" espacios "(" cabecera ")" espacios "{" ... "}" */
     const char *open = strchr(text, '(');
@@ -205,7 +220,7 @@ double loop_run(const char *text)
     const char *first = find_top_level(open + 1, close, ';');
     if (first == close) {
         char *header = slice(open + 1, close);
-        last = header ? loop_elements(header, body) : 0;
+        last = header ? loop_elements(ctx, header, body) : 0;
         free(header);
     } else {
         const char *second = find_top_level(first + 1, close, ';');
@@ -216,7 +231,7 @@ double loop_run(const char *text)
             char *init = slice(open + 1, first);
             char *cond = slice(first + 1, second);
             char *step = slice(second + 1, close);
-            last = (init && cond && step) ? loop_classic(init, cond, step, body) : 0;
+            last = (init && cond && step) ? loop_classic(ctx, init, cond, step, body) : 0;
             free(init);
             free(cond);
             free(step);

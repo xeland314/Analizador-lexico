@@ -631,3 +631,117 @@ test "Un negativo que se redondea a cero se muestra sin signo" {
     try expectFormat("-0.01", -0.01);
     _ = try evaluate("decimales()");
 }
+
+// --- break, continue y return --------------------------------------------------
+
+fn expectErrors(expected: c_int, source: []const u8) !void {
+    try expectEqual(expected, (try h.run(source)).errors);
+}
+
+test "break y continue" {
+    try expectApprox(10, "bk_s = 0\nfor (bk_i = 0; bk_i < 10; bk_i++) { if (bk_i == 5) { break }; bk_s += bk_i }\nbk_s");
+    try expectApprox(5, "bk_i"); // break no ejecuta el paso
+    try expectApprox(25, "bk_s = 0\nfor (bk_i = 0; bk_i < 10; bk_i++) { if (bk_i % 2 == 0) { Continue }; bk_s += bk_i }\nbk_s");
+    try expectApprox(5, "bk_s = 0\nfor (bk_x in [1, 4, 9, 16]) { if (bk_x == 9) { BREAK }; bk_s += bk_x }\nbk_s");
+    try expectApprox(9, "bk_x");
+    // Un bucle sin condición termina con break, sin llegar al límite.
+    try expectApprox(7, "bk_n = 0\nfor (;;) { if (++bk_n == 7) { break } }\nbk_n");
+    try expectErrors(0, "for (;;) { break }\n");
+    // Solo afectan al for más interno.
+    try expectApprox(6, "bk_n = 0\nfor (bk_a in [1, 2, 3]) { for (;;) { bk_n++; break; bk_n = 99 }; bk_n++ }\nbk_n");
+    try expectApprox(3, "bk_n = 0\nfor (bk_a in [1, 2, 3]) { for (bk_b in [1, 2]) { continue; bk_n = 99 }; bk_n++ }\nbk_n");
+}
+
+test "Tras break, continue o return nada tiene efecto" {
+    _ = try evaluate("ef = 0\nef_f(x) => { ef = 1 }");
+    const rest = [_][]const u8{
+        "ef = 1",                       "ef += 1",                     "ef++; --ef; ef = 1",
+        "ef_f(1)",                      "sum(ef_f, 1, 2)",             "for (ef_i in [1]) { ef = 1 }",
+        "if (1) { ef = 1 } else { 2 }", "1 ? { ef = 1 } : { ef = 2 }", "decimales(ef_f(1))",
+        "\n\n ef = 1\n ef_f(1)",        "ef_f(1) + { ef = 1 }",        "ef_f(y) => 2\n 1",
+    };
+    var buf: [1024]u8 = undefined;
+    for (rest) |r| {
+        for ([_][]const u8{ "break", "continue" }) |word| {
+            // En la misma línea, y en el bloque que contiene al del salto.
+            try expectApprox(0, try std.fmt.bufPrint(&buf, "for (ef_j in [1, 2]) {{ {s}; {s} }}\nef", .{ word, r }));
+            try expectApprox(0, try std.fmt.bufPrint(&buf, "for (ef_j in [1, 2]) {{ if (1) {{ {s} }}; {s} }}\nef", .{ word, r }));
+        }
+        try expectApprox(3, try std.fmt.bufPrint(&buf, "ef_g(x) => {{ return 3; {s} }}\nef_g(1) + ef", .{r}));
+        try expectApprox(3, try std.fmt.bufPrint(&buf, "ef_g(x) => {{ if (x) {{ return 3 }}; {s} }}\nef_g(1) + ef", .{r}));
+    }
+    // Tampoco lo que rodea al salto dentro de la misma expresión.
+    try expectApprox(0, "for (ef_j in [1]) { ef = { break; 5 } }\nef");
+    try expectApprox(0, "for (ef_j in [1]) { ef_f({ continue; 5 }) }\nef");
+    try expectApprox(4, "ef_g(x) => 1 + { return 4; 2 }\nef_g(1)");
+    // El primer salto es el que cuenta.
+    try expectApprox(1, "ef_g(x) => { return 1; return 2 }\nef_g(0)");
+    try expectApprox(1, "ef_g(x) => return { return 1; 2 }\nef_g(0)");
+}
+
+test "Valor de un for cortado con break o continue" {
+    // Cuenta la última vuelta que llegó al final.
+    try expectApprox(20, "{ for (bv_i = 1; bv_i < 9; bv_i++) { if (bv_i == 3) { break }; bv_i * 10 } }");
+    try expectApprox(30, "{ for (bv_i = 1; bv_i < 9; bv_i++) { if (bv_i > 3) { continue }; bv_i * 10 } }");
+    try expectApprox(80, "{ for (bv_i = 1; bv_i < 9; bv_i++) { if (bv_i == 3) { continue }; bv_i * 10 } }");
+    try expectApprox(0, "{ for (bv_i = 1; bv_i < 9; bv_i++) { 5; break } }");
+}
+
+test "return" {
+    _ = try evaluate("rt_abs(x) => { if (x < 0) { return -x }; x }");
+    try expectApprox(8, "rt_abs(-3) + rt_abs(5)");
+    try expectApprox(0, "rt_nada(x) => { x; return }\nrt_nada(5)");
+    try expectApprox(10, "rt_una(x) => return x * 2\nrt_una(5)");
+    try expectApprox(6, "rt_ml(x) => {\n if (x) {\n Return x + 1\n }\n\n 99\n}\nrt_ml(5)");
+    // Desde un for, también anidado: termina la función, no solo el bucle.
+    _ = try evaluate("rt_busca(n) => { for (a = 1; a < 100; a++) { for (b in [1, 2, 3]) { if (a * b >= n) { return a * 100 + b } } }; -1 }");
+    try expectApprox(203, "rt_busca(6)");
+    try expectApprox(-1, "rt_busca(1e9)");
+    try expectApprox(4, "rt_cab(x) => { for (a = { return 4 }; a < 3; a++) { 1 }; 6 }\nrt_cab(1)");
+    try expectApprox(5, "rt_lis(x) => { for (a in [1, { return 5 }]) { return 1 }; 6 }\nrt_lis(1)");
+    // El return de una función llamada no termina a quien la llama.
+    try expectApprox(13, "rt_ext(x) => { t = 0; for (a in [1, 2]) { t += rt_una(a) }; t + 7 }\nrt_ext(1)");
+    // Y corta la recursión.
+    try expectApprox(120, "rt_fact(n) => { if (n <= 1) { return 1 }; n * rt_fact(n - 1) }\nrt_fact(5)");
+}
+
+test "break, continue y return en ramas no elegidas" {
+    try expectApprox(6, "bn_s = 0\nfor (bn_i in [1, 2, 3]) { if (0) { break } else { 0 }; 1 ? 0 : { continue }; bn_s += bn_i }\nbn_s");
+    try expectApprox(7, "bn_f(x) => { if (x) { 0 } else { return 1 }; 7 }\nbn_f(1)");
+    try expectErrors(0, "if (0) { break; return 1 }\n0 ? { continue } : 2\n");
+}
+
+test "break, continue y return fuera de lugar" {
+    // Un error por línea: la línea no tiene efecto y la sesión sigue.
+    for ([_][]const u8{ "break", "continue", "return", "return 5" }) |word| {
+        var buf: [512]u8 = undefined;
+        try expectErrors(1, try std.fmt.bufPrint(&buf, "{s}\n", .{word}));
+        const ctx = try h.run(try std.fmt.bufPrint(&buf, "bf = 1\n5\n{{ {s}; bf = 2\n bf = 3 }}\nbf = {{ {s}; 4 }}\n9 + {{ {s} }}\nbf_a = ans\nbf\n", .{ word, word, word }));
+        try expectEqual(@as(c_int, 3), ctx.errors);
+        try expect(h.approxEq(1, ctx.last_result));
+        try expectApprox(5, "bf_a"); // ans no cambia
+    }
+    // Un return en un for de la consola detiene el bucle.
+    try expectApprox(1, "bf = 0\nfor (bf_i in [1, 2]) { bf++; return 3 }\nbf");
+    // La cabecera no es el cuerpo, aunque haya otro for por fuera.
+    try expectApprox(1, "bf = 0\nfor (bf_i in [1, 2]) { bf++; for (bf_j = { break }; 1; 1) { 1 } }\nbf");
+    // break en una función no llega al for de quien la llama.
+    try expectApprox(3, "bf = 0\nbf_f(x) => { break; x }\nfor (bf_i in [1, 2, 3]) { bf_f(1); bf++ }\nbf");
+    try expect(std.math.isNan(try evaluate("bf_f(1)")));
+    // El resto del cuerpo se sigue analizando.
+    try expect(std.math.isNan(try evaluate("bf_g(x) => { return x; 1 + }\nbf_g(1)")));
+    // Ya no valen como nombres de variable.
+    try expect((try h.run("break = 3\n")).errors > 0);
+}
+
+test "break y return en un archivo cargado" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const dir = try tmp.dir.realpathAlloc(std.testing.allocator, ".");
+    defer std.testing.allocator.free(dir);
+    var buf: [1024]u8 = undefined;
+    try tmp.dir.writeFile(.{ .sub_path = "b.txt", .data = "bc_n += 1\nbreak\nreturn 5\nbc_n += 1\n" });
+    // Ni cortan el archivo ni el for o la función que lo carga.
+    try expectApprox(4, try std.fmt.bufPrint(&buf, "bc_n = 0\nfor (bc_i in [1, 2]) {{ cargar(\"{s}/b.txt\") }}\nbc_n", .{dir}));
+    try expectApprox(7, try std.fmt.bufPrint(&buf, "bc_f(x) => {{ cargar(\"{s}/b.txt\"); 7 }}\nbc_f(1)", .{dir}));
+}

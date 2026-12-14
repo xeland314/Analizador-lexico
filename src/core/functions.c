@@ -86,13 +86,14 @@ void function_define_from_text(const char *text)
  * flex y vuelve al buffer anterior al terminar (así se pueden anidar: una
  * función que llama a otra, un for dentro de una función...).
  */
-double source_eval(const char *source, int is_sub_eval, int *errors)
+void source_run(const char *source, ParserContext *ctx)
 {
     size_t len = strlen(source);
     char *text = malloc(len + 2);
     if (!text) {
-        if (errors) (*errors)++;
-        return NAN;
+        ctx->errors++;
+        ctx->last_result = NAN;
+        return;
     }
     memcpy(text, source, len);
     text[len] = '\n'; /* toda línea debe terminar en salto de línea */
@@ -100,13 +101,17 @@ double source_eval(const char *source, int is_sub_eval, int *errors)
 
     YY_BUFFER_STATE previous = lexer_current_buffer();
     YY_BUFFER_STATE buffer = yy_scan_string(text);
-    ParserContext ctx = { .is_sub_eval = is_sub_eval };
-    if (is_sub_eval == EVAL_SESSION) ctx.last_result = symbol_get("ans");
-    if (yyparse(&ctx) != 0 && ctx.errors == 0) ctx.errors++;
+    if (yyparse(ctx) != 0 && ctx->errors == 0) ctx->errors++;
     yy_delete_buffer(buffer);
     if (previous) yy_switch_to_buffer(previous);
     free(text);
+}
 
+double source_eval(const char *source, int is_sub_eval, int *errors)
+{
+    ParserContext ctx = { .is_sub_eval = is_sub_eval };
+    if (is_sub_eval == EVAL_SESSION) ctx.last_result = symbol_get("ans");
+    source_run(source, &ctx);
     if (errors) *errors += ctx.errors;
     return ctx.last_result;
 }
@@ -171,14 +176,15 @@ static double call_user_function(const char *name, const char *def, const ArgLis
     free(params);
 
     depth++;
-    int errors = 0;
-    double result = source_eval(def + params_len + 1, EVAL_BODY, &errors);
-    if (errors) line_aborted = 1;
+    ParserContext body = { .is_sub_eval = EVAL_BODY, .in_function = 1 };
+    source_run(def + params_len + 1, &body);
+    if (body.errors) line_aborted = 1;
     depth--;
     if (depth == 0) aborting = 0;
     symbol_scope_pop();
     /* Lo calculado a medias no es un resultado. */
-    return line_aborted ? NAN : result;
+    if (line_aborted) return NAN;
+    return body.jump == JUMP_RETURN ? body.jump_value : body.last_result;
 }
 
 double function_call(const char *name, const ArgList *args)

@@ -168,6 +168,17 @@ fact(n) => n <= 1 ? 1 : n * fact(n - 1)
 
 Los parámetros y las variables nuevas que se asignan dentro de la función son locales; si ya existe una global con ese nombre, la asignación la modifica. Una función no ve las locales de quien la llama, y **no puede crear variables globales**: hay que asignarlas antes, fuera de ella. Se admite recursión hasta 128 niveles y hasta 10 000 000 de llamadas a funciones de usuario por línea (se cambia con la variable de entorno `CALC_MAX_CALLS`). Si el nombre es una variable y no una función, `k(3)` es la multiplicación `k * 3`. El cuerpo puede ocupar varias líneas (si quedan llaves abiertas se sigue leyendo hasta cerrarlas) y no tiene límite de longitud.
 
+Una función vale lo que su última expresión. `return expr` la termina antes con ese valor, también desde un `for`, por anidado que esté; `return` a secas vale 0:
+
+```
+signo(x) => { if (x < 0) { return -1 }; x > 0 }
+divisor(n) => {
+  for (d = 2; d * d <= n; d++) { if (n % d == 0) { return d } }
+  n
+}
+divisor(91)              # 7
+```
+
 #### Funciones de orden superior
 
 Reciben el **nombre** de una función de una variable (de usuario o predefinida) como primer argumento:
@@ -226,9 +237,22 @@ for (x in [1, 4, 9, sqrt(2)]) { print(x^2) }
 - Cualquier parte de la cabecera clásica puede ir vacía; sin condición, el bucle solo termina por el límite de iteraciones.
 - La lista de `in` se evalúa entera antes de la primera vuelta; `[]` da cero vueltas.
 - La variable del bucle es una variable normal: después del `for` conserva su último valor (`i` vale 11 tras el primer ejemplo).
-- Un `for` es una sentencia: no muestra nada por sí mismo (usa `print`) y, dentro de un bloque, vale lo que valió su cuerpo en la última vuelta (0 si no dio ninguna).
+- Un `for` es una sentencia: no muestra nada por sí mismo (usa `print`) y, dentro de un bloque, vale lo que valió su cuerpo en la última vuelta que llegó al final (0 si no hubo ninguna): las que cortan `break` o `continue` no cuentan.
+- `break` termina el `for` más interno (sin ejecutar el paso) y `continue` pasa a la vuelta siguiente:
+
+  ```
+  for (i = 2; 1; i++) { if (i^2 > 50) { break }; print(i) }          # 2 ... 7
+  for (i = 1; i <= 9; i++) { if (i % 3 == 0) { continue }; print(i) }
+  ```
 - Se pueden anidar y usar dentro de funciones (`suma(n) => { t = 0; for (k = 1; k <= n; k++) { t += k }; t }`).
 - Límite de seguridad: 1 000 000 vueltas en total por cada `for` de primer nivel, contando las de los `for` anidados. Al superarlo, o ante un error de sintaxis en el cuerpo, el bucle (y los que lo contienen) se detiene con un mensaje.
+
+#### `break`, `continue` y `return`
+
+- Nada de lo que queda del cuerpo tras el salto tiene efecto, ni siquiera en la misma expresión (`t = { return 5 }` no asigna `t`), pero sí se analiza: un error de sintaxis posterior se detecta igual.
+- Son sentencias: dentro de una expresión van entre llaves (`x > 3 ? { break } : 0`). En una rama no elegida no hacen nada.
+- Fuera de su sitio (`break` y `continue` fuera del cuerpo de un `for`, `return` fuera de una función, también en un archivo cargado) dan un error y esa línea queda sin efecto. Un `break` dentro de una función no alcanza al `for` de quien la llama: es un error de esa función, que da `nan`.
+- La cabecera de un `for` no es parte de su cuerpo: ahí solo vale `return`.
 
 ### Comandos
 
@@ -300,6 +324,7 @@ La gramática es LALR(1) puro (`%expect 0`, sin GLR). Para lograrlo se reutiliza
 - La definición `f(a, b) => cuerpo` la reconoce entera el lexer (token `FUNCDEF`), lo que elimina el conflicto entre definir y llamar a una función.
 - `{ ... }` es siempre un bloque (`;` o salto de línea separan sentencias).
 - Las ramas no elegidas de `if`/`?:` se analizan sin efectos (`ctx->skip`), por lo que la recursión termina.
+- `break`, `continue` y `return` dejan un salto pendiente en `ctx->jump`, que anula igual lo que queda del cuerpo; `loop_run` o `call_user_function` lo atienden cuando acaba el `yyparse` anidado. Va aparte de `skip` porque este se suma y resta por parejas al abrir y cerrar cada rama.
 - `%define parse.lac full`: comprueba que el siguiente token encaja antes de aplicar las reducciones por defecto. Sin ello, `1 ++ 2` mostraría `1` y `x = 1 ++ 2` asignaría `x` antes de dar el error.
 - El parser es reentrante (`%define api.pure full`): llamar a una función de usuario evalúa su cuerpo con una nueva llamada a `yyparse`.
 - Como se evalúa al reducir, un bucle no puede volver atrás en la entrada: el lexer captura el `for` entero como texto (token `FOR`, contando paréntesis y llaves, aunque ocupe varias líneas) y `control.c` lo vuelve a analizar en cada vuelta con un `yyparse` anidado. Igual `cargar("...")` (token `LOAD`) y la cabecera `deriv(f,` / `plot(f,` (tokens `HOF` y `PLOT`), que llevan el nombre de la función en lugar de su valor.
@@ -489,6 +514,7 @@ literalB = 1.02957670928772
 ### Sin publicar
 
 - Opciones: `-e EXPRESIÓN`, archivos como argumento, `--version`, `--help` y `--no-color`. `NO_COLOR` quita ahora todos los colores.
+- `break` y `continue` en `for`, y `return` en funciones. **Cambio incompatible:** las tres palabras pasan a ser reservadas (en mayúsculas o minúsculas) y ya no sirven como nombres de variable o de función.
 - `Ctrl-C` abandona también el bloque, `for` o función a medio escribir.
 - Los releases de Linux incluyen el instalador.
 - CI: tests en macOS, sanitizers y pruebas del ejecutable que se publica.

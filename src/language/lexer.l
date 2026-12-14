@@ -213,6 +213,9 @@ LOAD        (?i:cargar){WS}"("{WS}\"[^\"\n]*\"{WS}")"
 [Pp][Rr][Ii][Nn][Tt][Ll][Ii][Nn][Ee]       { return TK_PRINTLINE; }
 [Ii][Ff]                            { return TK_IF; }
 [Ee][Ll][Ss][Ee]                    { return TK_ELSE; }
+[Bb][Rr][Ee][Aa][Kk]                { return TK_BREAK; }
+[Cc][Oo][Nn][Tt][Ii][Nn][Uu][Ee]    { return TK_CONTINUE; }
+[Rr][Ee][Tt][Uu][Rr][Nn]            { return TK_RETURN; }
 [Ff][Oo][Rr]{WS}"("                 { capture_begin(yytext, yyleng); BEGIN(CAPTURA_FOR); }
 {LOAD}                              { lval->id = quoted_path(yytext); return lval->id ? TK_LOAD : TK_ERROR; }
 {HOF}                               { lval->id = strdup(yytext); return TK_HOF; }

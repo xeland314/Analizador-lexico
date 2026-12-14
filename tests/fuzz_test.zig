@@ -31,6 +31,9 @@ const corpus = [_][]const u8{
     "if (0) {1} else if (1) { for (k in [1]) { k } } else {3}",
     "sq(x) => x^2\nderiv(sq, 1) + integral(sin, 0, pi) + sum(sq, 1, 1e9)",
     "plot(sin, -1/0, 0/0)\nplot(log, -1, 0)\nplot(nada, 1, 2)",
+    "for (i = 0; i < 9; i++) { if (i == 5) { break; i = 1 }; i % 2 ? { continue } : i }",
+    "f(n) => { for (;;) { for (j in [1, 2]) { if (j == n) { return j * 2; 1 } }; return }; 3 }\nf(2)\nf(5)",
+    "{ return 5; x = 1\n break }\n1 + { continue }\nfor (i in [{ break }]) { return 1 }\nbreak = 2",
     "cargar(\"no_existe.txt\")\ncargar(\"\")",
     "exit",
 };

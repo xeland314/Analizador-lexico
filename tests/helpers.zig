@@ -9,6 +9,10 @@ pub const ParserContext = extern struct {
     nlines: c_int,
     skip: c_int,
     errors: c_int,
+    jump: c_int = 0,
+    jump_value: f64 = 0,
+    in_loop: c_int = 0,
+    in_function: c_int = 0,
 };
 
 extern fn yy_scan_string(str: [*c]const u8) ?*anyopaque;

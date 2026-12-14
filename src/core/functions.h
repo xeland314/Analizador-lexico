@@ -37,4 +37,11 @@ int variable_set(const char *name, double value);
  */
 double source_eval(const char *source, int is_sub_eval, int *errors);
 
+/**
+ * Como source_eval, con el contexto que prepara quien llama (is_sub_eval,
+ * in_loop, in_function). Al volver, ctx tiene el resultado, las líneas con
+ * errores y el salto (break, continue o return) que quedó pendiente.
+ */
+void source_run(const char *source, ParserContext *ctx);
+
 #endif

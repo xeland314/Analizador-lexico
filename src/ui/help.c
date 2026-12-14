@@ -109,6 +109,7 @@ static void tema_funciones(void)
     NOTA("                     g(x, y) => x^2 + y^2. Se pueden redefinir y ser");
     NOTA("                     recursivas (hasta 128 llamadas anidadas).");
     NOTA("Si el cuerpo deja llaves abiertas, sigue en las líneas siguientes.");
+    NOTA("return expr termina la función con ese valor (ver help control).");
     NOTA("Los parámetros y las variables que crea una función son locales;");
     NOTA("si ya existe una global con ese nombre, la asignación la cambia.");
     NOTA("Límite: 10 000 000 llamadas por línea (variable CALC_MAX_CALLS).");
@@ -127,8 +128,16 @@ static void tema_control(void)
     ITEM("for (lista)", "for (x in [1, 4, 9]) { s += sqrt(x) }");
     NOTA("El cuerpo puede ocupar varias líneas. Un for no muestra resultado:");
     NOTA("use print(...). La variable conserva su último valor.");
+    ITEM("break", "termina el for más interno");
+    ITEM("continue", "pasa a la vuelta siguiente");
+    NOTA("Un for vale lo que su cuerpo en la última vuelta que llegó al final.");
     NOTA("Límite: 1 000 000 vueltas en total (contando los for anidados).");
     EJ("s = 0   for (i = 1; i <= 100; i++) { s += i }   s");
+    EJ("for (i = 2; 1; i++) { if (i^2 > 50) { break }; print(i) }");
+    TITULO("En funciones");
+    ITEM("return expr", "termina la función (también desde un for) con ese valor");
+    NOTA("return sin expresión vale 0. Sin return: la última expresión.");
+    EJ("signo(x) => { if (x < 0) { return -1 }; x > 0 }");
 }
 
 static void tema_calculo(void)
@@ -193,7 +202,7 @@ static const struct {
     { "romanos",    "números romanos y el vínculo para millares",       tema_romanos },
     { "operadores", "operadores, precedencia y variables",              tema_operadores },
     { "funciones",  "funciones predefinidas y de usuario",              tema_funciones },
-    { "control",    "bloques, if / else if y bucles for",               tema_control },
+    { "control",    "bloques, if, for, break, continue y return",              tema_control },
     { "calculo",    "deriv, integral, sum y plot",                      tema_calculo },
     { "comandos",   "print, cargar, tabla_de_valores, exit...",         tema_comandos },
     { "teclado",    "edición de línea, historial y autocompletado",     tema_teclado },
@@ -217,7 +226,7 @@ static const struct { const char *tema, *palabras; } PALABRAS[] = {
     { "operadores", " + - * / % ^ ! = += -= *= /= ++ -- == != < <= > >= && || ? : ?: ( ) [ ] |"
                     " xor nor deg º ° ans " },
     { "funciones", " => -> " },
-    { "control", " if else for in { " },
+    { "control", " if else for in break continue return { " },
     { "calculo", " deriv integral sum plot " },
     { "comandos", " print printline tabla_de_valores registro_de_valores cargar decimales"
                   " help info exit close end " },

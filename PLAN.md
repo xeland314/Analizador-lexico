@@ -42,7 +42,7 @@ motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
   *Anotado como pendiente: no implementar hasta que se pida.*
 - [x] **`ans`: último resultado** (S). `ParserContext.last_result` ya existe;
   exponerlo como variable de solo lectura `ans`.
-- [ ] **`break` y `continue`** en `for` (M), y `return` en funciones con cuerpo
+- [x] **`break` y `continue`** en `for` (M), y `return` en funciones con cuerpo
   de bloque. Se pueden implementar con una bandera en `ParserContext` que el
   bucle consulta tras cada iteración (análoga a `skip`).
 - [ ] **`sum(i, 1, n, expr)` con expresión en línea** (M). Capturar el texto de
