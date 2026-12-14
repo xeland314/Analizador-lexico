@@ -4,7 +4,7 @@
 //! lexer.l). Si stdin y stdout son una terminal POSIX, la línea se edita en
 //! modo raw con:
 //!   ← →  / Ctrl-B Ctrl-F     mover el cursor (Ctrl/Alt + ← → por palabras)
-//!   ↑ ↓  / Ctrl-P Ctrl-N     historial
+//!   ↑ ↓  / Ctrl-P Ctrl-N     historial; Ctrl-R busca en él
 //!   Inicio Fin / Ctrl-A Ctrl-E
 //!   Retroceso, Supr, Ctrl-U (borrar hasta el inicio), Ctrl-K (hasta el final),
 //!   Ctrl-W (palabra anterior), Ctrl-L (limpiar pantalla)
@@ -16,6 +16,7 @@
 //! En cualquier otro caso (tuberías, archivos, WASM, Windows) se lee stdin tal cual.
 const std = @import("std");
 const builtin = @import("builtin");
+const charWidth = @import("char_width.zig").charWidth;
 
 pub const max_line = 1024;
 pub const max_history = 256;
@@ -165,6 +166,8 @@ pub const keywords = [_]Candidate{
     .{ .name = "plot", .call = true },              .{ .name = "deriv", .call = true },
     .{ .name = "integral", .call = true },          .{ .name = "sum", .call = true },
     .{ .name = "decimales", .call = true },         .{ .name = "ans", .call = false },
+    .{ .name = "break", .call = false },            .{ .name = "continue", .call = false },
+    .{ .name = "return", .call = false },
 };
 
 fn isKeyword(word: []const u8) bool {
@@ -264,6 +267,21 @@ pub fn highlight(w: *std.Io.Writer, s: []const u8) !void {
 
 pub const Action = enum { none, refresh, submit, eof, cancel, clear_screen, list_completions };
 
+/// Búsqueda con Ctrl-R. La línea original sigue en `Editor.buf` hasta que se
+/// acepta una coincidencia, así que cancelar es olvidar la búsqueda.
+const Search = struct {
+    query: [64]u8 = undefined,
+    len: usize = 0,
+    match: ?usize = null, // posición en el historial
+    at: usize = 0, // dónde empieza lo buscado dentro de la coincidencia
+    /// No hay más coincidencias: se sigue mostrando la última.
+    failed: bool = false,
+
+    fn text(self: *const Search) []const u8 {
+        return self.query[0..self.len];
+    }
+};
+
 pub const Editor = struct {
     buf: [max_line]u8 = undefined,
     len: usize = 0,
@@ -274,6 +292,7 @@ pub const Editor = struct {
     draft: [max_line]u8 = undefined, // la línea nueva mientras se navega el historial
     draft_len: usize = 0,
     state: enum { normal, esc, csi, ss3 } = .normal,
+    search: ?Search = null,
     params: [8]u8 = undefined,
     params_len: usize = 0,
     completer: ?Completer = null,
@@ -288,10 +307,27 @@ pub const Editor = struct {
         return self.buf[0..self.len];
     }
 
+    /// Lo que debe verse en pantalla. El prompt de la búsqueda se escribe en `buf`.
+    pub fn view(self: *const Editor, buf: *[128]u8) View {
+        const own = View{ .text = self.line(), .cursor = self.cursor };
+        const search = if (self.search) |*found| found else return own;
+        const label = if (search.failed) "búsqueda fallida" else "búsqueda";
+        return .{
+            .prompt = std.fmt.bufPrint(buf, "({s})`{s}': ", .{ label, search.text() }) catch unreachable,
+            .text = if (search.match) |m| self.historyLine(m) else own.text,
+            .cursor = if (search.match != null) search.at else own.cursor,
+        };
+    }
+
+    /// Tras un Esc no ha llegado nada más: era la tecla, no una secuencia.
+    pub fn loneEscape(self: *Editor) void {
+        if (self.state == .esc) self.state = .normal;
+    }
+
     /// Procesa un byte de entrada y dice qué debe hacer el llamador.
     pub fn feed(self: *Editor, byte: u8) Action {
         return switch (self.state) {
-            .normal => self.feedNormal(byte),
+            .normal => if (self.search != null) self.feedSearch(byte) else self.feedNormal(byte),
             .esc => self.feedEsc(byte),
             .csi => self.feedCsi(byte),
             .ss3 => self.feedSs3(byte),
@@ -313,13 +349,17 @@ pub const Editor = struct {
             0x06 => self.right(), // Ctrl-F
             0x10 => self.historyPrev(), // Ctrl-P
             0x0e => self.historyNext(), // Ctrl-N
+            0x12 => blk: { // Ctrl-R
+                self.search = .{};
+                break :blk .refresh;
+            },
             0x03 => .cancel, // Ctrl-C
             0x04 => if (self.len == 0) .eof else self.delete(), // Ctrl-D
             0x0b => self.killRange(self.cursor, self.len), // Ctrl-K
             0x15 => self.killRange(0, self.cursor), // Ctrl-U
             0x17 => self.killRange(self.wordLeft(), self.cursor), // Ctrl-W
             0x0c => .clear_screen, // Ctrl-L
-            else => if (c >= 0x20) self.insert(c) else .none,
+            else => if (c >= 0x20) self.typed(c) else .none,
         };
     }
 
@@ -388,6 +428,13 @@ pub const Editor = struct {
 
     // --- edición ---
 
+    /// Inserta un byte tecleado. No se repinta hasta tener el carácter completo:
+    /// cada terminal muestra a su manera un UTF-8 a medias.
+    fn typed(self: *Editor, c: u8) Action {
+        const action = self.insert(c);
+        return if (endsIncomplete(self.buf[0..self.cursor])) .none else action;
+    }
+
     fn insert(self: *Editor, c: u8) Action {
         if (self.len >= max_line - 1) return .none; // deja sitio para '\n'
         std.mem.copyBackwards(u8, self.buf[self.cursor + 1 .. self.len + 1], self.buf[self.cursor..self.len]);
@@ -414,7 +461,7 @@ pub const Editor = struct {
         var start = self.cursor;
         while (start > 0 and isIdent(self.buf[start - 1])) start -= 1;
         if (start == self.cursor or !std.ascii.isAlphabetic(self.buf[start])) return .none;
-        const typed = self.cursor - start;
+        const typed_len = self.cursor - start;
 
         self.candidates = .{};
         completer.collect(completer.ctx, self.buf[start..self.cursor], &self.candidates);
@@ -423,7 +470,7 @@ pub const Editor = struct {
         std.mem.sort(Candidate, cands, {}, candidateLess);
 
         if (cands.len == 1) {
-            var changed = self.insertSlice(cands[0].name[typed..]);
+            var changed = self.insertSlice(cands[0].name[typed_len..]);
             const next_is_paren = self.cursor < self.len and self.buf[self.cursor] == '(';
             if (cands[0].call and !next_is_paren) changed = self.insertSlice("(") or changed;
             return if (changed) .refresh else .none;
@@ -436,7 +483,7 @@ pub const Editor = struct {
                 std.ascii.toLower(c.name[i]) == std.ascii.toLower(cands[0].name[i])) i += 1;
             common = i;
         }
-        if (common > typed and self.insertSlice(cands[0].name[typed..common])) return .refresh;
+        if (common > typed_len and self.insertSlice(cands[0].name[typed_len..common])) return .refresh;
         return .list_completions;
     }
 
@@ -490,13 +537,23 @@ pub const Editor = struct {
 
     fn historyPrev(self: *Editor) Action {
         if (self.hist_pos == 0) return .none;
+        self.goToHistory(self.hist_pos - 1);
+        return .refresh;
+    }
+
+    fn goToHistory(self: *Editor, pos: usize) void {
         if (self.hist_pos == self.history.len) {
             @memcpy(self.draft[0..self.len], self.line());
             self.draft_len = self.len;
         }
-        self.hist_pos -= 1;
-        self.load(self.history.entries[self.hist_pos]);
-        return .refresh;
+        self.hist_pos = pos;
+        self.load(self.historyLine(pos));
+    }
+
+    /// Una línea del historial, recortada a lo que admite el editor.
+    fn historyLine(self: *const Editor, pos: usize) []const u8 {
+        const entry = self.history.entries[pos];
+        return entry[0..@min(entry.len, max_line - 1)];
     }
 
     fn historyNext(self: *Editor) Action {
@@ -505,15 +562,77 @@ pub const Editor = struct {
         if (self.hist_pos == self.history.len)
             self.load(self.draft[0..self.draft_len])
         else
-            self.load(self.history.entries[self.hist_pos]);
+            self.load(self.historyLine(self.hist_pos));
         return .refresh;
     }
 
     fn load(self: *Editor, text: []const u8) void {
-        const n = @min(text.len, max_line - 1);
-        std.mem.copyForwards(u8, self.buf[0..n], text[0..n]);
-        self.len = n;
-        self.cursor = n;
+        @memcpy(self.buf[0..text.len], text);
+        self.len = text.len;
+        self.cursor = text.len;
+    }
+
+    // --- búsqueda en el historial ---
+
+    fn feedSearch(self: *Editor, c: u8) Action {
+        const search = &self.search.?;
+        switch (c) {
+            0x12 => if (search.len > 0) self.searchBack(search.match orelse self.history.len), // Ctrl-R: otra anterior
+            0x7f, 0x08 => {
+                // Con menos texto puede valer una más reciente: se empieza de nuevo.
+                search.len = prevChar(search.text(), search.len);
+                search.match = null;
+                search.failed = false;
+                if (search.len > 0) self.searchBack(self.history.len);
+            },
+            0x03, 0x07 => self.search = null, // Ctrl-C, Ctrl-G
+            else => {
+                if (c >= 0x20) {
+                    if (search.len == search.query.len) return .none;
+                    search.query[search.len] = c;
+                    search.len += 1;
+                    if (endsIncomplete(search.text())) return .none;
+                    // La coincidencia actual puede seguir valiendo.
+                    self.searchBack(if (search.match) |m| m + 1 else self.history.len);
+                    return .refresh;
+                }
+                // Enter, Esc y las demás teclas aceptan la coincidencia y luego
+                // hacen lo de siempre.
+                self.acceptSearch();
+                const action = self.feedNormal(c);
+                return if (action == .none) .refresh else action;
+            },
+        }
+        return .refresh;
+    }
+
+    /// Busca la coincidencia más reciente anterior a `end`, sin distinguir
+    /// mayúsculas, como el autocompletado.
+    fn searchBack(self: *Editor, end: usize) void {
+        const search = &self.search.?;
+        var i = end;
+        while (i > 0) {
+            i -= 1;
+            const text = self.historyLine(i);
+            const at = std.ascii.indexOfIgnoreCase(text, search.text()) orelse continue;
+            // Otro Ctrl-R debe cambiar lo que se ve: las repetidas se saltan.
+            if (search.match) |m| {
+                if (i < m and std.mem.eql(u8, text, self.historyLine(m))) continue;
+            }
+            search.match = i;
+            search.at = at;
+            search.failed = false;
+            return;
+        }
+        search.failed = true;
+    }
+
+    fn acceptSearch(self: *Editor) void {
+        const search = self.search.?;
+        self.search = null;
+        const m = search.match orelse return;
+        self.goToHistory(m); // ↑ y ↓ siguen desde aquí, y el borrador no se pierde
+        self.cursor = search.at;
     }
 };
 
@@ -539,13 +658,223 @@ fn nextChar(s: []const u8, i: usize) usize {
     return j;
 }
 
-/// Columnas que ocupa `s` en pantalla (un carácter por punto de código).
-pub fn displayWidth(s: []const u8) usize {
-    var n: usize = 0;
-    for (s) |c| {
-        if (!isContinuation(c)) n += 1;
+/// `s` termina en un carácter UTF-8 al que le faltan bytes.
+fn endsIncomplete(s: []const u8) bool {
+    const start = prevChar(s, s.len);
+    if (start == s.len) return false;
+    const n = std.unicode.utf8ByteSequenceLength(s[start]) catch return false;
+    return s.len - start < n;
+}
+
+// ---------------------------------------------------------------------------
+// Disposición en pantalla: qué fila y columna ocupa cada carácter
+// ---------------------------------------------------------------------------
+
+const Char = struct { len: usize, width: usize, printable: bool };
+
+/// Carácter que empieza en `s[i]`. Los controles (pueden llegar del archivo de
+/// historial) y los bytes que no son UTF-8 cuentan uno a uno como una columna,
+/// porque `sanitize` los sustituye al pintarlos.
+fn charAt(s: []const u8, i: usize) Char {
+    const bad = Char{ .len = 1, .width = 1, .printable = false };
+    const n = std.unicode.utf8ByteSequenceLength(s[i]) catch return bad;
+    if (i + n > s.len) return bad;
+    const cp = std.unicode.utf8Decode(s[i..][0..n]) catch return bad;
+    if (cp < 0x20 or (cp >= 0x7f and cp < 0xa0)) return bad;
+    return .{ .len = n, .width = charWidth(cp), .printable = true };
+}
+
+/// Copia `s` en `out` cambiando lo que no se puede pintar por un espacio
+/// (tabulador) o un '?'. Conserva la longitud, así que los índices siguen
+/// valiendo. Devuelve lo que cabe.
+fn sanitize(out: []u8, s: []const u8) []u8 {
+    var i: usize = 0;
+    while (i < s.len) {
+        const ch = charAt(s, i);
+        if (i + ch.len > out.len) break;
+        if (ch.printable)
+            @memcpy(out[i..][0..ch.len], s[i..][0..ch.len])
+        else
+            out[i] = if (s[i] == '\t') ' ' else '?';
+        i += ch.len;
     }
-    return n;
+    return out[0..i];
+}
+
+/// Columnas que ocupa `s` en pantalla si cabe en una fila.
+pub fn displayWidth(s: []const u8) usize {
+    return flow(s, s.len, std.math.maxInt(usize)).col;
+}
+
+pub const Pos = struct { row: usize = 0, col: usize = 0 };
+
+/// Dónde queda la terminal tras escribir `s[0..at]` desde el principio de una
+/// fila. Con la fila llena se queda en `col == width`: las terminales no saltan
+/// de fila hasta que llega el carácter siguiente.
+fn flow(s: []const u8, at: usize, width: usize) Pos {
+    var pos = Pos{};
+    var i: usize = 0;
+    while (i < at) {
+        const ch = charAt(s, i);
+        // Un carácter ancho que no cabe al final pasa entero a la fila siguiente.
+        if (ch.width > 0 and pos.col > 0 and pos.col + ch.width > width)
+            pos = .{ .row = pos.row + 1 };
+        pos.col += ch.width;
+        i += ch.len;
+    }
+    return pos;
+}
+
+/// Celda del carácter que empieza en `s[at]` (o del que se escribiría al final).
+pub fn locate(s: []const u8, at: usize, width: usize) Pos {
+    const pos = flow(s, at, width);
+    const next = if (at < s.len) @max(1, charAt(s, at).width) else 1;
+    return if (pos.col > 0 and pos.col + next > width) .{ .row = pos.row + 1 } else pos;
+}
+
+pub const View = struct { prompt: []const u8 = prompt, text: []const u8, cursor: usize };
+
+/// Pinta la línea, que puede ocupar varias filas, y recuerda lo pintado para
+/// volver a la primera fila la próxima vez. Solo escribe en `w` y recibe el
+/// ancho, así que no necesita una terminal.
+pub const Painter = struct {
+    color: bool = false,
+    /// Lo último pintado (prompt y texto) y el cursor dentro de ello. Con el
+    /// texto, y no solo la fila, se sabe dónde está el cursor aunque haya
+    /// cambiado el ancho, porque la terminal redistribuye las filas.
+    shown: [max_line + 256]u8 = undefined,
+    len: usize = 0,
+    cursor: usize = 0,
+
+    /// Repinta con el cursor en su sitio.
+    pub fn refresh(self: *Painter, w: *std.Io.Writer, v: View, width: usize) !void {
+        try self.draw(w, v, width);
+        const shown = self.shown[0..self.len];
+        // Un espacio tras el texto, para que siempre haya una celda bajo el
+        // cursor: con la fila llena obliga a pasar a la siguiente, y si cambia
+        // el ancho el cursor se mueve con esa celda.
+        try w.writeAll(" ");
+        const end = locate(shown, shown.len, width);
+        const target = locate(shown, self.cursor, width);
+        if (end.row > target.row) try w.print("\x1b[{d}A", .{end.row - target.row});
+        try w.writeAll("\r");
+        if (target.col > 0) try w.print("\x1b[{d}C", .{target.col});
+    }
+
+    /// Deja la línea completa seguida de `suffix` y baja a la fila siguiente,
+    /// esté donde esté el cursor, para que no la pise la salida que venga.
+    pub fn finish(self: *Painter, w: *std.Io.Writer, v: View, width: usize, suffix: []const u8) !void {
+        try self.draw(w, v, width);
+        try w.writeAll(suffix);
+        try w.writeAll("\r\n");
+        self.reset();
+    }
+
+    /// El cursor ya no está en la línea pintada, sino al principio de una fila libre.
+    pub fn reset(self: *Painter) void {
+        self.len = 0;
+        self.cursor = 0;
+    }
+
+    /// Borra lo anterior y escribe el texto; el cursor queda al final.
+    fn draw(self: *Painter, w: *std.Io.Writer, v: View, width: usize) !void {
+        const up = locate(self.shown[0..self.len], self.cursor, width).row;
+        if (up > 0) try w.print("\x1b[{d}A", .{up});
+        try w.writeAll("\r\x1b[J");
+
+        const head = sanitize(&self.shown, v.prompt);
+        const text = sanitize(self.shown[head.len..], v.text);
+        self.len = head.len + text.len;
+        self.cursor = head.len + @min(v.cursor, text.len);
+        if (self.color) {
+            try paint(w, prompt_style, head);
+            try highlight(w, text);
+        } else {
+            try w.writeAll(self.shown[0..self.len]);
+        }
+    }
+};
+
+/// Muestra en columnas los candidatos de un Tab ambiguo.
+pub fn listCompletions(w: *std.Io.Writer, candidates: *Candidates, width: usize) !void {
+    const cands = candidates.slice();
+    var widest: usize = 0;
+    for (cands) |c| widest = @max(widest, c.name.len);
+    const col_w = widest + 2;
+    const per_row = @max(1, width / col_w);
+    for (cands, 0..) |c, i| {
+        try w.writeAll(c.name);
+        const last_in_row = (i + 1) % per_row == 0 or i + 1 == cands.len;
+        if (last_in_row)
+            try w.writeAll("\r\n")
+        else
+            try w.splatByteAll(' ', col_w - c.name.len);
+    }
+    if (candidates.overflow) try w.writeAll("...\r\n");
+}
+
+const error_indent = 3; // la línea repetida se alinea con el texto tras ">> "
+
+/// Cómo señalar un error de sintaxis: la columna del ^ y lo que hay que
+/// escribir encima, vacío si la línea ya está en pantalla justo encima.
+pub const ErrorMark = struct { col: usize, excerpt: []const u8 };
+
+/// El error está en `s[at]`, pintado tras el prompt: basta el ^ si cae en la
+/// última fila. Si no, hay que repetir la línea (null).
+pub fn markOnScreen(s: []const u8, at: usize, width: usize) ?ErrorMark {
+    var buf: [max_line + prompt.len]u8 = undefined;
+    @memcpy(buf[0..prompt.len], prompt);
+    const shown = buf[0 .. prompt.len + sanitize(buf[prompt.len..], s).len];
+    const pos = locate(shown, prompt.len + @min(at, shown.len - prompt.len), width);
+    const last = flow(shown, shown.len, width).row;
+    if (pos.row < last) return null;
+    // Al final de una fila llena el ^ no cabe detrás: va bajo el último carácter.
+    return .{ .col = if (pos.row > last) width - 1 else pos.col, .excerpt = "" };
+}
+
+/// Repite la línea en `out` o, si no cabe en una fila, el trozo que rodea al
+/// error entre puntos suspensivos.
+pub fn markExcerpt(out: []u8, s: []const u8, at: usize, width: usize) ErrorMark {
+    const dots = "…";
+    var buf: [max_line]u8 = undefined;
+    const text = sanitize(&buf, s);
+    const col = @min(at, text.len);
+    var from: usize = 0;
+    var to = text.len;
+    if (displayWidth(text) + error_indent >= width) {
+        // Sitio para el sangrado, los puntos de ambos lados y el ^ al final.
+        const room = @max(width, error_indent + 10) - error_indent - 3;
+        from = col;
+        to = col;
+        var used: usize = 0;
+        takeLeft(text, &from, &used, room / 2);
+        while (to < text.len) {
+            const ch = charAt(text, to);
+            if (used + ch.width > room) break;
+            used += ch.width;
+            to += ch.len;
+        }
+        takeLeft(text, &from, &used, room);
+    }
+    var w = std.Io.Writer.fixed(out);
+    if (from > 0) w.writeAll(dots) catch {};
+    w.writeAll(text[from..to]) catch {};
+    if (to < text.len) w.writeAll(dots) catch {};
+    return .{
+        .col = error_indent + displayWidth(text[from..col]) + @as(usize, if (from > 0) 1 else 0),
+        .excerpt = w.buffered(),
+    };
+}
+
+/// Retrocede `from` mientras quepa en `room` columnas.
+fn takeLeft(s: []const u8, from: *usize, used: *usize, room: usize) void {
+    while (from.* > 0) {
+        const p = prevChar(s, from.*);
+        const n = displayWidth(s[p..from.*]);
+        if (used.* + n > room) return;
+        used.* += n;
+        from.* = p;
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -559,10 +888,7 @@ const has_termios = switch (builtin.os.tag) {
 
 const stdin_fd = 0;
 const stdout_fd = 1;
-
-fn writeOut(bytes: []const u8) void {
-    std.fs.File.stdout().writeAll(bytes) catch {};
-}
+const stderr_fd = 2;
 
 extern fn colors_enabled() c_int; // NO_COLOR, --no-color (ui/colors.c)
 
@@ -576,50 +902,13 @@ fn colorEnabled() bool {
     return use_color.?;
 }
 
-fn refresh(ed: *const Editor) void {
-    // Cada byte puede llevar como mucho un color y un reset alrededor.
-    var out: [max_line * 12 + 64]u8 = undefined;
-    var w = std.Io.Writer.fixed(&out);
-    w.writeAll("\r") catch return;
-    if (colorEnabled()) {
-        paint(&w, prompt_style, prompt) catch return;
-        highlight(&w, ed.line()) catch return;
-    } else {
-        w.writeAll(prompt) catch return;
-        w.writeAll(ed.line()) catch return;
-    }
-    w.writeAll("\x1b[K") catch return;
-    const back = displayWidth(ed.line()[ed.cursor..]);
-    if (back > 0) w.print("\x1b[{d}D", .{back}) catch return;
-    writeOut(w.buffered());
-}
-
-fn terminalWidth() usize {
+/// Ancho de la terminal conectada a `fd`, o null si no lo es o no lo dice.
+fn terminalWidth(fd: c_int) ?usize {
+    if (!has_termios) return null;
     var ws: std.posix.winsize = undefined;
-    const rc = std.posix.system.ioctl(stdout_fd, std.posix.T.IOCGWINSZ, @intFromPtr(&ws));
-    if (std.posix.errno(rc) != .SUCCESS or ws.col == 0) return 80;
+    const rc = std.posix.system.ioctl(fd, std.posix.T.IOCGWINSZ, @intFromPtr(&ws));
+    if (std.posix.errno(rc) != .SUCCESS or ws.col == 0) return null;
     return ws.col;
-}
-
-/// Muestra en columnas los candidatos de un Tab ambiguo.
-fn listCompletions(ed: *Editor) void {
-    const cands = ed.candidates.slice();
-    var widest: usize = 0;
-    for (cands) |c| widest = @max(widest, c.name.len);
-    const col_w = widest + 2;
-    const per_row = @max(1, terminalWidth() / col_w);
-    writeOut("\n");
-    for (cands, 0..) |c, i| {
-        writeOut(c.name);
-        const last_in_row = (i + 1) % per_row == 0 or i + 1 == cands.len;
-        if (last_in_row) {
-            writeOut("\n");
-        } else {
-            var pad: usize = col_w - c.name.len;
-            while (pad > 0) : (pad -= 1) writeOut(" ");
-        }
-    }
-    if (ed.candidates.overflow) writeOut("...\n");
 }
 
 // --- fuentes de candidatos: palabras reservadas, builtins (C) y símbolos (Zig) ---
@@ -664,39 +953,64 @@ fn readInteractive(ed: *Editor) ?[]const u8 {
     raw.iflag.IXON = false;
     raw.cc[@intFromEnum(std.posix.V.MIN)] = 1;
     raw.cc[@intFromEnum(std.posix.V.TIME)] = 0;
-    std.posix.tcsetattr(stdin_fd, .FLUSH, raw) catch return null;
-    defer std.posix.tcsetattr(stdin_fd, .FLUSH, original) catch {};
+    // Sin vaciar la entrada (.FLUSH): al pegar varias líneas, las siguientes ya
+    // están esperando.
+    std.posix.tcsetattr(stdin_fd, .DRAIN, raw) catch return null;
+    defer std.posix.tcsetattr(stdin_fd, .DRAIN, original) catch {};
 
-    refresh(ed);
+    var out: [16 * 1024]u8 = undefined; // un repintado entero en una sola escritura
+    var stdout = std.fs.File.stdout().writerStreaming(&out);
+    const w = &stdout.interface;
+    var painter = Painter{ .color = colorEnabled() };
+    var action: Action = .refresh;
     while (true) {
+        // En cada vuelta, por si ha cambiado el tamaño de la ventana.
+        const width = terminalWidth(stdout_fd) orelse 80;
+        const done = perform(action, ed, &painter, w, width) catch false;
+        w.flush() catch {};
+        if (done) return switch (action) {
+            .submit => ed.line(),
+            .cancel => cancel_text,
+            else => null,
+        };
         var byte: [1]u8 = undefined;
         const n = std.posix.read(stdin_fd, &byte) catch return null;
         if (n == 0) return null;
-        switch (ed.feed(byte[0])) {
-            .none => {},
-            .refresh => refresh(ed),
-            .submit => {
-                writeOut("\n");
-                return ed.line();
-            },
-            .eof => {
-                writeOut("\n");
-                return null;
-            },
-            .cancel => {
-                writeOut("^C\n");
-                return cancel_text;
-            },
-            .clear_screen => {
-                writeOut("\x1b[H\x1b[2J");
-                refresh(ed);
-            },
-            .list_completions => {
-                listCompletions(ed);
-                refresh(ed);
-            },
-        }
+        action = ed.feed(byte[0]);
+        if (byte[0] == 0x1b and !inputWithin(100)) ed.loneEscape();
     }
+}
+
+/// ¿Llega algo por stdin en `ms` milisegundos? Los bytes de una tecla como ←
+/// (Esc [ D) llegan juntos, así que distingue la tecla Esc de una secuencia.
+fn inputWithin(ms: i32) bool {
+    var fds = [_]std.posix.pollfd{.{ .fd = stdin_fd, .events = std.posix.POLL.IN, .revents = 0 }};
+    return (std.posix.poll(&fds, ms) catch 1) != 0;
+}
+
+/// Lleva a la pantalla una acción del editor. Devuelve true si la línea ha terminado.
+pub fn perform(action: Action, ed: *Editor, painter: *Painter, w: *std.Io.Writer, width: usize) !bool {
+    var buf: [128]u8 = undefined;
+    const view = ed.view(&buf);
+    switch (action) {
+        .none => {},
+        .refresh => try painter.refresh(w, view, width),
+        .submit, .eof, .cancel => {
+            try painter.finish(w, view, width, if (action == .cancel) "^C" else "");
+            return true;
+        },
+        .clear_screen => {
+            try w.writeAll("\x1b[H\x1b[2J");
+            painter.reset();
+            try painter.refresh(w, view, width);
+        },
+        .list_completions => {
+            try painter.finish(w, view, width, "");
+            try listCompletions(w, &ed.candidates, width);
+            try painter.refresh(w, view, width);
+        },
+    }
+    return false;
 }
 
 var global_history: ?History = null;
@@ -769,13 +1083,18 @@ export fn line_editor_read(buf: [*c]u8, max: usize) callconv(.c) usize {
     return n;
 }
 
-/// Para yyerror: en modo interactivo la línea ya está en pantalla, así que
-/// basta con señalar la columna bajo el prompt.
-export fn line_editor_is_interactive() callconv(.c) c_int {
-    return @intFromBool(isInteractive());
-}
-
-/// Ancho del prompt en columnas (para alinear el ^ de los errores).
-export fn line_editor_prompt_width() callconv(.c) c_int {
-    return @intCast(displayWidth(prompt));
+/// Para yyerror: devuelve la columna del ^ que señala `line[col]` y deja en
+/// `out` el texto que hay que escribir encima (vacío: ya está en pantalla).
+export fn line_editor_mark_error(line: [*:0]const u8, col: usize, out: [*]u8, cap: usize) callconv(.c) c_int {
+    const text = std.mem.span(line);
+    const mark = blk: {
+        // La línea solo está en pantalla si es la última tecleada; la de un
+        // archivo, el cuerpo de una función o un bloque anterior, no.
+        if (isInteractive() and pending_end > 0 and std.mem.eql(u8, text, pending[0 .. pending_end - 1])) {
+            if (markOnScreen(text, col, terminalWidth(stdout_fd) orelse 80)) |m| break :blk m;
+        }
+        break :blk markExcerpt(out[0 .. cap - 1], text, col, terminalWidth(stderr_fd) orelse std.math.maxInt(u16));
+    };
+    out[mark.excerpt.len] = 0;
+    return @intCast(mark.col);
 }

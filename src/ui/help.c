@@ -109,6 +109,7 @@ static void tema_funciones(void)
     NOTA("                     g(x, y) => x^2 + y^2. Se pueden redefinir y ser");
     NOTA("                     recursivas (hasta 128 llamadas anidadas).");
     NOTA("Si el cuerpo deja llaves abiertas, sigue en las líneas siguientes.");
+    NOTA("return expr termina la función con ese valor (ver help control).");
     NOTA("Los parámetros y las variables que crea una función son locales;");
     NOTA("si ya existe una global con ese nombre, la asignación la cambia.");
     NOTA("Límite: 10 000 000 llamadas por línea (variable CALC_MAX_CALLS).");
@@ -127,20 +128,33 @@ static void tema_control(void)
     ITEM("for (lista)", "for (x in [1, 4, 9]) { s += sqrt(x) }");
     NOTA("El cuerpo puede ocupar varias líneas. Un for no muestra resultado:");
     NOTA("use print(...). La variable conserva su último valor.");
+    ITEM("break", "termina el for más interno");
+    ITEM("continue", "pasa a la vuelta siguiente");
+    NOTA("Un for vale lo que su cuerpo en la última vuelta que llegó al final.");
     NOTA("Límite: 1 000 000 vueltas en total (contando los for anidados).");
     EJ("s = 0   for (i = 1; i <= 100; i++) { s += i }   s");
+    EJ("for (i = 2; 1; i++) { if (i^2 > 50) { break }; print(i) }");
+    TITULO("En funciones");
+    ITEM("return expr", "termina la función (también desde un for) con ese valor");
+    NOTA("return sin expresión vale 0. Sin return: la última expresión.");
+    EJ("signo(x) => { if (x < 0) { return -1 }; x > 0 }");
 }
 
 static void tema_calculo(void)
 {
-    TITULO("Cálculo (f = nombre de una función de una variable)");
+    TITULO("Cálculo (f = nombre de una función, o una expresión en x)");
     ITEM("deriv(f, x)", "derivada en x (diferencias centrales)");
     ITEM("integral(f, a, b)", "integral definida (Simpson adaptativo)");
     ITEM("sum(f, a, b)", "f(a) + f(a+1) + ... + f(b)");
+    ITEM("sum(i, a, b, expr)", "suma de expr para i = a, a+1, ..., b");
     ITEM("plot(f, a, b)", "gráfica ASCII en [a, b] con mínimo y máximo");
-    NOTA("f puede ser predefinida (sin, exp...) o de usuario.");
+    NOTA("f puede ser predefinida (sin, exp...), de usuario o una expresión:");
     EJ("deriv(sin, 0)     integral(sin, 0, pi)     plot(cos, -pi, pi)");
+    EJ("deriv(x^2, 3)     integral(x*sin(x), 0, 1) plot(x^2 - 1, -2, 2)");
+    EJ("sum(i, 1, 10, i^2)");
     EJ("cuad(x) => x^2    sum(cuad, 1, 10)");
+    NOTA("Un nombre suelto es la función con ese nombre, si la hay. La variable");
+    NOTA("(x, i) solo existe en la expresión, que también ve las demás.");
 }
 
 static void tema_comandos(void)
@@ -162,6 +176,8 @@ static void tema_teclado(void)
     TITULO("Teclado (en una terminal)");
     ITEM("← →  Ctrl-B/F", "mover el cursor (Ctrl/Alt + flecha: por palabras)");
     ITEM("↑ ↓  Ctrl-P/N", "historial, guardado en ~/.calc_history");
+    ITEM("Ctrl-R", "buscar en el historial (otro Ctrl-R: la anterior);");
+    NOTA("                     Enter ejecuta, Esc o ← → editan, Ctrl-G cancela");
     ITEM("Inicio  Fin", "ir al inicio o al final (Ctrl-A / Ctrl-E)");
     ITEM("Tab", "autocompletar; con varias opciones, otro Tab las lista");
     ITEM("Ctrl-U  Ctrl-K", "borrar hasta el inicio / hasta el final");
@@ -175,13 +191,15 @@ static void tema_teclado(void)
 
 static void tema_novedades(void)
 {
-    TITULO("Novedades de la v3.4");
-    NOTA("- Salida limpia (5, no 5.0000); decimales(n) la ajusta; ans = último.");
-    NOTA("- floor, ceil, round, min, max, gcd, lcm, nCr, nPr y random.");
-    NOTA("- Variables locales en funciones: ya no crean globales (cambio).");
-    NOTA("- Funciones de varias líneas; CALC_MAX_CALLS limita las llamadas.");
-    NOTA("- 1 ++ 2 ya no muestra 1 (ni asigna) antes de dar el error.");
-    NOTA("- help admite palabras del lenguaje: help for, help bin, help +.");
+    TITULO("Novedades de la v3.5");
+    NOTA("- break y continue en for, y return en funciones (cambio: son palabras");
+    NOTA("  reservadas, ya no sirven como nombres).");
+    NOTA("- Expresiones en sum, plot, deriv e integral: sum(i, 1, 10, i^2),");
+    NOTA("  plot(x^2 - 1, -2, 2).");
+    NOTA("- Ctrl-R busca en el historial; Ctrl-C abandona un bloque a medias.");
+    NOTA("- Las líneas más largas que la terminal se editan bien, y se pueden");
+    NOTA("  pegar varias a la vez.");
+    NOTA("- Opciones: calculadora -e '2 + 2', archivo, --version, --no-color.");
 }
 
 static const struct {
@@ -193,7 +211,7 @@ static const struct {
     { "romanos",    "números romanos y el vínculo para millares",       tema_romanos },
     { "operadores", "operadores, precedencia y variables",              tema_operadores },
     { "funciones",  "funciones predefinidas y de usuario",              tema_funciones },
-    { "control",    "bloques, if / else if y bucles for",               tema_control },
+    { "control",    "bloques, if, for, break, continue y return",              tema_control },
     { "calculo",    "deriv, integral, sum y plot",                      tema_calculo },
     { "comandos",   "print, cargar, tabla_de_valores, exit...",         tema_comandos },
     { "teclado",    "edición de línea, historial y autocompletado",     tema_teclado },
@@ -217,7 +235,7 @@ static const struct { const char *tema, *palabras; } PALABRAS[] = {
     { "operadores", " + - * / % ^ ! = += -= *= /= ++ -- == != < <= > >= && || ? : ?: ( ) [ ] |"
                     " xor nor deg º ° ans " },
     { "funciones", " => -> " },
-    { "control", " if else for in { " },
+    { "control", " if else for in break continue return { " },
     { "calculo", " deriv integral sum plot " },
     { "comandos", " print printline tabla_de_valores registro_de_valores cargar decimales"
                   " help info exit close end " },

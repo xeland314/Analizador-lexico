@@ -15,6 +15,15 @@ enum {
     EVAL_BODY = 2     /* cuerpo de función o de for: además, para al primer error */
 };
 
+/** Valores de ParserContext.jump. */
+enum {
+    JUMP_NONE = 0,
+    JUMP_BREAK,
+    JUMP_CONTINUE,
+    JUMP_RETURN,
+    JUMP_ERROR /* sentencia no válida: se anula el resto de la línea */
+};
+
 /** Estado de una ejecución de yyparse (la principal o una sub-evaluación). */
 typedef struct {
     double last_result; /* Último valor calculado */
@@ -22,7 +31,27 @@ typedef struct {
     int nlines;         /* Líneas analizadas */
     int skip;           /* > 0 dentro de una rama no elegida de if / ?: */
     int errors;         /* Líneas con errores */
+    /* Salto pendiente (JUMP_*). Como skip, anula los efectos de lo que queda
+       por analizar, pero va aparte: skip se suma y resta por parejas en cada
+       if y ?:, y el salto debe seguir activo al cerrarlos. */
+    int jump;
+    double jump_value;  /* El valor de return */
+    int in_loop;        /* Es el cuerpo de un for: admite break y continue */
+    int in_function;    /* Es (o está en un for de) una función: admite return */
 } ParserContext;
+
+/** ¿Hay que analizar sin ejecutar nada? */
+static inline int context_idle(const ParserContext *ctx)
+{
+    return ctx->skip || ctx->jump;
+}
+
+/** Cuenta un error ya explicado y deja sin efecto el resto de la línea. */
+static inline void context_fail(ParserContext *ctx)
+{
+    ctx->errors++;
+    ctx->jump = JUMP_ERROR;
+}
 
 /** Argumentos ya evaluados de una llamada f(a, b, ...). */
 typedef struct {

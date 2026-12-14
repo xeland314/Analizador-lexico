@@ -1,6 +1,6 @@
 # Plan de trabajo
 
-Ideas y pendientes tras la v3.4. Cada punto indica el problema o la
+Ideas y pendientes tras la v3.5. Cada punto indica el problema o la
 motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
 **M** (un día), **L** (varios días).
 
@@ -16,7 +16,7 @@ motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
   luego el error, porque `LineBody: Expr` se reduce (y muestra el valor) por
   reducción por defecto antes de mirar el siguiente token. Mostrar el
   resultado en `Line: LineBody '\n'`, cuando la línea está completa.
-- [ ] **Líneas más largas que la terminal** (M). El editor redibuja con `\r` y
+- [x] **Líneas más largas que la terminal** (M). El editor redibuja con `\r` y
   `\x1b[K`, así que una línea que ocupa varias filas se pinta mal al editarla.
   Calcular filas y columnas a partir del ancho (`TIOCGWINSZ`) y mover el
   cursor con `\x1b[nA`/`\x1b[nC`. De paso, contar como 2 columnas los
@@ -42,10 +42,10 @@ motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
   *Anotado como pendiente: no implementar hasta que se pida.*
 - [x] **`ans`: último resultado** (S). `ParserContext.last_result` ya existe;
   exponerlo como variable de solo lectura `ans`.
-- [ ] **`break` y `continue`** en `for` (M), y `return` en funciones con cuerpo
+- [x] **`break` y `continue`** en `for` (M), y `return` en funciones con cuerpo
   de bloque. Se pueden implementar con una bandera en `ParserContext` que el
   bucle consulta tras cada iteración (análoga a `skip`).
-- [ ] **`sum(i, 1, n, expr)` con expresión en línea** (M). Capturar el texto de
+- [x] **`sum(i, 1, n, expr)` con expresión en línea** (M). Capturar el texto de
   la expresión como hace el `for` y evaluarlo por cada `i`; lo mismo serviría
   para `deriv`, `integral` y `plot` con una expresión en vez de un nombre
   (`plot(x^2 - 1, -2, 2)`).
@@ -71,7 +71,7 @@ motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
 - [x] **Ctrl-C a mitad de un `for` o una función** (S): solo borra la línea
   actual; para abandonar la captura hay que cerrar las llaves o pulsar Ctrl-D.
   Avisar al lexer de la cancelación para que la descarte.
-- [ ] **Búsqueda en el historial con Ctrl-R** (M), como en bash.
+- [x] **Búsqueda en el historial con Ctrl-R** (M), como en bash.
 - [ ] **Resaltar paréntesis emparejados** (S) y marcar en rojo los que no
   cierran mientras se escribe.
 - [ ] **Editor de línea en Windows** (M): hoy Windows usa la entrada de la
@@ -142,5 +142,6 @@ motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
 2. ~~Variables locales en funciones y cuerpos de varias líneas.~~ Hecho.
 3. ~~Tests en macOS, instalador en los releases, versión en el binario, opciones
    y Ctrl-C a mitad de una captura.~~ Hecho.
-4. Líneas largas en el editor y Ctrl-R.
-5. `break`/`continue`, expresiones en línea para `sum`/`plot`, listas.
+4. ~~Líneas largas en el editor y Ctrl-R.~~ Hecho.
+5. ~~`break`/`continue` y expresiones en línea para `sum`/`plot`.~~ Hecho.
+6. Listas.

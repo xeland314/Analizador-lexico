@@ -18,13 +18,17 @@
  *     else" que resolver.
  *   - Lo que se ejecuta varias veces o en otro momento se captura como texto
  *     en el lexer y se vuelve a analizar con un yyparse anidado: el for entero
- *     (token FOR), cargar("archivo") (LOAD) y la cabecera "deriv(f," / "plot(f,"
- *     (HOF / PLOT), que lleva el NOMBRE de la función, no su valor.
+ *     (token FOR), cargar("archivo") (LOAD), la cabecera "deriv(f," o
+ *     "plot(x^2," (HOF / PLOT), que lleva el NOMBRE de la función o la
+ *     expresión, no su valor, y la llamada "sum(i, 1, n, expr)" (SUM) completa.
  *
  * Evaluación perezosa: como los valores se calculan al reducir, las dos
  * ramas de un if/?: se analizan siempre. La rama no elegida se analiza con
  * ctx->skip > 0, lo que anula sus efectos (asignaciones, ++/-- y llamadas a
  * funciones de usuario). Sin esto, una función recursiva nunca terminaría.
+ * break, continue y return hacen lo mismo con ctx->jump: el resto del cuerpo se
+ * analiza (y sus errores de sintaxis se detectan) pero no hace nada, y quien lo
+ * evalúa (loop_run o call_user_function) mira después qué salto quedó pendiente.
  */
 
 %code top {
@@ -63,6 +67,7 @@
     static void   set_decimals(double n);
     static void   run_file(ParserContext *ctx, const char *path);
     static void   print_value(ParserContext *ctx, double value);
+    static void   jump(ParserContext *ctx, int kind, double value);
     static double assign(ParserContext *ctx, char *name, int op, double value);
     static double increment(ParserContext *ctx, char *name, int delta, int postfix);
 }
@@ -93,6 +98,9 @@
 %token PRINTLINE "printline"
 %token IF        "if"
 %token ELSE      "else"
+%token BREAK     "break"
+%token CONTINUE  "continue"
+%token RETURN    "return"
 %token ERROR     "símbolo no válido"
 %token CANCEL    "Ctrl-C"
 %token DEGREES   "grados (º)"
@@ -105,6 +113,7 @@
 %token <id>   LOAD      "cargar"
 %token <id>   HOF       "deriv/integral/sum"
 %token <id>   PLOT      "plot"
+%token <id>   SUM       "sum"
 %token <op>   ASSIGN    "asignación (= += -= *= /=)"
 %token <op>   OROP      "operador || nor"
 %token <op>   XOR       "xor"
@@ -162,33 +171,37 @@ Line
         }
     /* Ctrl-C: se olvida la línea, el bloque o la captura a medias. */
     |   CANCEL          { lexer_clear_cancelled(); }
-    |   error CANCEL    { lexer_clear_cancelled(); ctx->skip = 0; yyerrok; }
+    |   error CANCEL    { lexer_clear_cancelled(); ctx->skip = 0; ctx->jump = JUMP_NONE; yyerrok; }
     |   EXIT            { YYACCEPT; }
     ;
 
 LineBody
-    :   Assignment      { ctx->last_result = $1; }
-    |   Expr            { show_result(ctx, $1); }
+    :   Assignment      { if (!context_idle(ctx)) ctx->last_result = $1; }
+    |   Expr            { if (!context_idle(ctx)) show_result(ctx, $1); }
     |   Command
     ;
 
 /* Los comandos también pueden ir dentro de un bloque (y por tanto en el
    cuerpo de un for o de una función): por eso respetan ctx->skip. Valen 0,
    salvo print, que vale lo que imprime, y for, que vale lo que valió su
-   cuerpo en la última vuelta. */
+   cuerpo en la última vuelta que llegó al final. */
 Command
-    :   TABLE                   { $$ = 0; if (!ctx->skip) symbol_print_table(); }
-    |   HELP                    { $$ = 0; if (!ctx->skip) show_help(); }
-    |   HELP_TOPIC              { $$ = 0; if (!ctx->skip) show_help_topic($1); free($1); }
-    |   DECIMALS ')'            { $$ = 0; if (!ctx->skip) format_reset_decimals(); }
-    |   DECIMALS Expr ')'       { $$ = 0; if (!ctx->skip) set_decimals($2); }
-    |   PRINTLINE '(' ')'       { $$ = 0; if (!ctx->skip) print_separator(); }
-    |   PRINT '(' Expr ')'      { $$ = $3; if (!ctx->skip) print_value(ctx, $3); }
-    |   CONV '(' Expr ')'       { $$ = 0; if (!ctx->skip) print_conversion($1, $3); }
-    |   FUNCDEF                 { $$ = 0; if (!ctx->skip) function_define_from_text($1); free($1); }
-    |   FOR                     { $$ = ctx->skip ? 0 : loop_run($1); free($1); }
-    |   LOAD                    { $$ = 0; if (!ctx->skip) run_file(ctx, $1); free($1); }
-    |   PLOT Args ')'           { $$ = 0; if (!ctx->skip) plot_function($1, &$2); free($1); }
+    :   TABLE                   { $$ = 0; if (!context_idle(ctx)) symbol_print_table(); }
+    |   HELP                    { $$ = 0; if (!context_idle(ctx)) show_help(); }
+    |   HELP_TOPIC              { $$ = 0; if (!context_idle(ctx)) show_help_topic($1); free($1); }
+    |   DECIMALS ')'            { $$ = 0; if (!context_idle(ctx)) format_reset_decimals(); }
+    |   DECIMALS Expr ')'       { $$ = 0; if (!context_idle(ctx)) set_decimals($2); }
+    |   PRINTLINE '(' ')'       { $$ = 0; if (!context_idle(ctx)) print_separator(); }
+    |   PRINT '(' Expr ')'      { $$ = $3; if (!context_idle(ctx)) print_value(ctx, $3); }
+    |   CONV '(' Expr ')'       { $$ = 0; if (!context_idle(ctx)) print_conversion($1, $3); }
+    |   FUNCDEF                 { $$ = 0; if (!context_idle(ctx)) function_define_from_text($1); free($1); }
+    |   FOR                     { $$ = context_idle(ctx) ? 0 : loop_run(ctx, $1); free($1); }
+    |   LOAD                    { $$ = 0; if (!context_idle(ctx)) run_file(ctx, $1); free($1); }
+    |   PLOT Args ')'           { $$ = 0; if (!context_idle(ctx)) plot_function(ctx, $1, &$2); free($1); }
+    |   BREAK                   { $$ = 0; jump(ctx, JUMP_BREAK, 0); }
+    |   CONTINUE                { $$ = 0; jump(ctx, JUMP_CONTINUE, 0); }
+    |   RETURN                  { $$ = 0; jump(ctx, JUMP_RETURN, 0); }
+    |   RETURN Expr             { $$ = $2; jump(ctx, JUMP_RETURN, $2); }
     ;
 
 Assignment
@@ -198,13 +211,14 @@ Assignment
 Expr
     :   NUM
     |   ID                      { $$ = symbol_get($1); free($1); }
-    |   ID '(' Args ')'         { $$ = ctx->skip ? 0 : function_call($1, &$3); free($1); }
+    |   ID '(' Args ')'         { $$ = context_idle(ctx) ? 0 : function_call($1, &$3); free($1); }
     |   ID '(' ')'              {
             ArgList none = { .count = 0 };
-            $$ = ctx->skip ? 0 : function_call($1, &none);
+            $$ = context_idle(ctx) ? 0 : function_call($1, &none);
             free($1);
         }
-    |   HOF Args ')'            { $$ = ctx->skip ? 0 : higher_order_call($1, &$2); free($1); }
+    |   HOF Args ')'            { $$ = context_idle(ctx) ? 0 : higher_order_call(ctx, $1, &$2); free($1); }
+    |   SUM                     { $$ = context_idle(ctx) ? 0 : sum_expression(ctx, $1); free($1); }
     |   ID INCDEC               { $$ = increment(ctx, $1, $2, 1); }
     |   INCDEC ID               { $$ = increment(ctx, $2, $1, 0); }
     |   '(' Expr ')'            { $$ = $2; }
@@ -287,27 +301,13 @@ Separator
 %%
 
 size_t lexer_error_line(char *out, size_t cap, size_t *col);
-int line_editor_is_interactive(void);
-int line_editor_prompt_width(void);
+int line_editor_mark_error(const char *line, size_t col, char *out, size_t cap);
 
-/* Escribe `indent` espacios y un ^ bajo el byte `col` de `line`, copiando
-   los tabuladores y contando cada carácter UTF-8 como una columna. */
-static void print_caret(const char *line, size_t col, int indent)
+static void print_caret(int col)
 {
-    fprintf(stderr, "%*s", indent, "");
-    for (size_t i = 0; i < col && line[i]; i++) {
-        unsigned char c = (unsigned char)line[i];
-        if (c == '\t') fputc('\t', stderr);
-        else if ((c & 0xC0) != 0x80) fputc(' ', stderr);
-    }
-    fprintf(stderr, "%s^%s\n", NROJO, NORMAL);
+    fprintf(stderr, "%*s%s^%s\n", col, "", NROJO, NORMAL);
 }
 
-/*
- * En modo interactivo la línea ya está en pantalla: basta un ^ bajo la
- * columna, alineado con el prompt. Leyendo de un archivo o dentro del
- * cuerpo de una función, se repite la línea y se señala debajo.
- */
 static char   last_error_line[1024];
 static size_t last_error_col;
 
@@ -354,15 +354,21 @@ void yyerror(ParserContext *ctx, const char *msg)
     size_t col;
     size_t len = lexer_error_line(line, sizeof last_error_line, &col);
     last_error_col = col;
-    int on_screen = !ctx->is_sub_eval && line_editor_is_interactive();
 
-    if (on_screen) print_caret(line, col, line_editor_prompt_width());
+    /* Si la línea está en pantalla justo encima, basta un ^ bajo el error. Si
+       no (un archivo, una función, o varias filas), se repite después. El
+       editor de línea conoce el ancho de la terminal y de cada carácter. */
+    char shown[sizeof last_error_line + 8];
+    int caret = line_editor_mark_error(line, col, shown, sizeof shown);
+    int on_screen = shown[0] == '\0' && len > 0;
+
+    if (on_screen) print_caret(caret);
     char text[512];
     translate_error(msg, text, sizeof text);
     fprintf(stderr, "%s>> Error de sintaxis: %s%s\n", PROJO, text, NORMAL);
     if (!on_screen && len > 0) {
-        fprintf(stderr, "   %s\n", line);
-        print_caret(line, col, 3);
+        fprintf(stderr, "   %s\n", shown);
+        print_caret(caret);
     }
 }
 
@@ -370,6 +376,8 @@ void yyerror(ParserContext *ctx, const char *msg)
 static void end_line(ParserContext *ctx)
 {
     ctx->nlines++;
+    /* En un cuerpo el salto sigue pendiente hasta que lo atienda quien lo evalúa. */
+    if (ctx->is_sub_eval != EVAL_BODY) ctx->jump = JUMP_NONE;
     if (ctx->is_sub_eval) return;
     symbol_set_ans(ctx->last_result);
     function_budget_reset();
@@ -406,11 +414,28 @@ static void print_value(ParserContext *ctx, double value)
     printf("%s\t>>\t%s%s%s\n", NAMARILLO, CAZUL, format_number(text, sizeof text, value), NORMAL);
 }
 
+/* break, continue o return: solo se apunta; ver ParserContext.jump. */
+static void jump(ParserContext *ctx, int kind, double value)
+{
+    if (context_idle(ctx)) return;
+    if (kind == JUMP_RETURN ? ctx->in_function : ctx->in_loop) {
+        ctx->jump = kind;
+        ctx->jump_value = value;
+        return;
+    }
+    fprintf(stderr, "%s%s%s\n", PROJO,
+            kind == JUMP_RETURN   ? "return solo se puede usar en el cuerpo de una función"
+            : kind == JUMP_BREAK  ? "break solo se puede usar en el cuerpo de un for"
+                                  : "continue solo se puede usar en el cuerpo de un for",
+            NORMAL);
+    context_fail(ctx);
+}
+
 /* op es '=' para la asignación simple o el operador de +=, -=, *=, /=. */
 static double assign(ParserContext *ctx, char *name, int op, double value)
 {
     if (op != '=') value = apply_operator(op, symbol_get(name), value);
-    if (!ctx->skip && !variable_set(name, value)) {
+    if (!context_idle(ctx) && !variable_set(name, value)) {
         value = symbol_get(name);
         ctx->errors++;
     }
@@ -422,7 +447,7 @@ static double assign(ParserContext *ctx, char *name, int op, double value)
 static double increment(ParserContext *ctx, char *name, int delta, int postfix)
 {
     double old = symbol_get(name), value = old + delta;
-    if (!ctx->skip && !variable_set(name, value)) {
+    if (!context_idle(ctx) && !variable_set(name, value)) {
         value = old;
         ctx->errors++;
     }

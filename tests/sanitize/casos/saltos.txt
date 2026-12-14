@@ -1,0 +1,31 @@
+# break, continue y return, en su sitio y fuera de él #
+for (i = 0; i < 10; i++) { if (i == 5) { break; i = 100 }; if (i % 2) { continue }; print(i) }
+for (x in [1, 2, 3]) { for (;;) { break }; x == 2 ? { break } : x }
+busca(n) => { for (a = 1; a < 100; a++) { for (b in [1, 2, 3]) { if (a * b >= n) { return a * 100 + b } } }; -1 }
+busca(6) + busca(1e9)
+fact(n) => {
+  if (n <= 1) { return 1 }
+  n * fact(n - 1)
+}
+fact(5)
+c(x) => { for (a = { return 4 }; a < 3; a++) { 1 }; 6 }
+d(x) => { for (a in [1, { return 5 }, 2]) { 1 }; 6 }
+c(1) + d(1)
+{ return nombre + fact(3); otra = "
+{ break; y = busca(1); cargar("no_existe.txt"); f(x) => x; help for; plot(sin, 0, 1)
+  for (i in [1]) { 1 }
+}
+1 + { continue; { return 5 } }
+m(x) => { break; x }
+for (i in [1, 2]) { m(i) }
+for (i in [1, 2]) { return i }
+for (i = { break }; 1; 1) { 1 }
+if (0) { break } else { return }
+n(x) => { return x; 1 + }
+n(1)
+for (i in [1]) { break; 1 +
+ ; i = }
+break = 3
+return return
+break break
+{ return
