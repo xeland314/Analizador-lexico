@@ -176,6 +176,8 @@ static void tema_teclado(void)
     TITULO("Teclado (en una terminal)");
     ITEM("← →  Ctrl-B/F", "mover el cursor (Ctrl/Alt + flecha: por palabras)");
     ITEM("↑ ↓  Ctrl-P/N", "historial, guardado en ~/.calc_history");
+    ITEM("Ctrl-R", "buscar en el historial (otro Ctrl-R: la anterior);");
+    NOTA("                     Enter ejecuta, Esc o ← → editan, Ctrl-G cancela");
     ITEM("Inicio  Fin", "ir al inicio o al final (Ctrl-A / Ctrl-E)");
     ITEM("Tab", "autocompletar; con varias opciones, otro Tab las lista");
     ITEM("Ctrl-U  Ctrl-K", "borrar hasta el inicio / hasta el final");
