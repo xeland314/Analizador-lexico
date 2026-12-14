@@ -6,7 +6,7 @@
  * @brief Tabla de símbolos implementada en Zig (src/core/symbols.zig).
  *
  * Hay una tabla global y una pila de ámbitos, uno por llamada a una función
- * de usuario. Dentro de un ámbito se ven sus variables locales y las
+ * de usuario o evaluación de una expresión en línea. Dentro de un ámbito se ven sus variables locales y las
  * globales, pero no las locales de quien hizo la llamada.
  */
 
@@ -30,6 +30,11 @@ void   symbol_set_ans(double value);
 void   symbol_scope_push(void);
 /** Abre un ámbito que trabaja directamente con las globales (cargar). */
 void   symbol_scope_push_global(void);
+/**
+ * Abre un ámbito que ve también las variables locales del actual y declara en
+ * él `name` (la variable de una expresión en línea: sum(i, 1, n, expr)).
+ */
+void   symbol_scope_push_inner(const char *name, double value);
 /** Cierra el ámbito actual y descarta sus variables locales. */
 void   symbol_scope_pop(void);
 

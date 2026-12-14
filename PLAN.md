@@ -42,10 +42,10 @@ motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
   *Anotado como pendiente: no implementar hasta que se pida.*
 - [x] **`ans`: último resultado** (S). `ParserContext.last_result` ya existe;
   exponerlo como variable de solo lectura `ans`.
-- [ ] **`break` y `continue`** en `for` (M), y `return` en funciones con cuerpo
+- [x] **`break` y `continue`** en `for` (M), y `return` en funciones con cuerpo
   de bloque. Se pueden implementar con una bandera en `ParserContext` que el
   bucle consulta tras cada iteración (análoga a `skip`).
-- [ ] **`sum(i, 1, n, expr)` con expresión en línea** (M). Capturar el texto de
+- [x] **`sum(i, 1, n, expr)` con expresión en línea** (M). Capturar el texto de
   la expresión como hace el `for` y evaluarlo por cada `i`; lo mismo serviría
   para `deriv`, `integral` y `plot` con una expresión en vez de un nombre
   (`plot(x^2 - 1, -2, 2)`).
@@ -143,4 +143,5 @@ motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
 3. ~~Tests en macOS, instalador en los releases, versión en el binario, opciones
    y Ctrl-C a mitad de una captura.~~ Hecho.
 4. Líneas largas en el editor y Ctrl-R.
-5. `break`/`continue`, expresiones en línea para `sum`/`plot`, listas.
+5. ~~`break`/`continue` y expresiones en línea para `sum`/`plot`.~~ Hecho.
+6. Listas.

@@ -7,6 +7,7 @@
 #include "core/functions.h"
 #include "core/symbols.h"
 #include "math/builtins/math_builtins.h"
+#include "math/calculus/calculus.h"
 #include "ui/colors.h"
 #include "ui/format.h"
 
@@ -86,13 +87,14 @@ void function_define_from_text(const char *text)
  * flex y vuelve al buffer anterior al terminar (así se pueden anidar: una
  * función que llama a otra, un for dentro de una función...).
  */
-double source_eval(const char *source, int is_sub_eval, int *errors)
+void source_run(const char *source, ParserContext *ctx)
 {
     size_t len = strlen(source);
     char *text = malloc(len + 2);
     if (!text) {
-        if (errors) (*errors)++;
-        return NAN;
+        ctx->errors++;
+        ctx->last_result = NAN;
+        return;
     }
     memcpy(text, source, len);
     text[len] = '\n'; /* toda línea debe terminar en salto de línea */
@@ -100,13 +102,17 @@ double source_eval(const char *source, int is_sub_eval, int *errors)
 
     YY_BUFFER_STATE previous = lexer_current_buffer();
     YY_BUFFER_STATE buffer = yy_scan_string(text);
-    ParserContext ctx = { .is_sub_eval = is_sub_eval };
-    if (is_sub_eval == EVAL_SESSION) ctx.last_result = symbol_get("ans");
-    if (yyparse(&ctx) != 0 && ctx.errors == 0) ctx.errors++;
+    if (yyparse(ctx) != 0 && ctx->errors == 0) ctx->errors++;
     yy_delete_buffer(buffer);
     if (previous) yy_switch_to_buffer(previous);
     free(text);
+}
 
+double source_eval(const char *source, int is_sub_eval, int *errors)
+{
+    ParserContext ctx = { .is_sub_eval = is_sub_eval };
+    if (is_sub_eval == EVAL_SESSION) ctx.last_result = symbol_get("ans");
+    source_run(source, &ctx);
     if (errors) *errors += ctx.errors;
     return ctx.last_result;
 }
@@ -137,32 +143,57 @@ static long max_calls(void)
     return limit;
 }
 
-static double call_user_function(const char *name, const char *def, const ArgList *args)
+static int depth = 0;
+/* Al superar un límite se aborta toda la cadena de llamadas, no solo la
+   más profunda: con f(x) => f(x) + f(x) cada nivel volvería a llamar
+   hasta el límite y serían 2^128 llamadas. */
+static int aborting = 0;
+
+int function_aborted(void)
 {
-    static int depth = 0;
-    /* Al superar un límite se aborta toda la cadena de llamadas, no solo la
-       más profunda: con f(x) => f(x) + f(x) cada nivel volvería a llamar
-       hasta el límite y serían 2^128 llamadas. */
-    static int aborting = 0;
-    if (aborting || line_aborted) return NAN;
+    return aborting || line_aborted;
+}
+
+/* Cuenta una llamada; 0 (con un mensaje la primera vez) si no se puede hacer. */
+static int call_begin(const char *name)
+{
+    if (function_aborted()) return 0;
     if (depth >= MAX_DEPTH) {
         fprintf(stderr, "%sRecursión demasiado profunda en %s()%s\n", PROJO, name, NORMAL);
         aborting = 1;
-        return NAN;
+        return 0;
     }
     if (++calls_made > max_calls()) {
         fprintf(stderr, "%sCálculo detenido en %s(): más de %ld llamadas en una línea%s\n",
                 PROJO, name, max_calls(), NORMAL);
         line_aborted = 1;
-        return NAN;
+        return 0;
     }
+    depth++;
+    return 1;
+}
 
+/* `body` es el contexto con el que se evaluó lo llamado. */
+static double call_end(const ParserContext *body)
+{
+    if (body->errors) line_aborted = 1;
+    if (--depth == 0) aborting = 0;
+    if (line_aborted) return NAN; /* lo calculado a medias no es un resultado */
+    return body->jump == JUMP_RETURN ? body->jump_value : body->last_result;
+}
+
+static double call_user_function(const char *name, const char *def, const ArgList *args)
+{
     /* def = "p1,p2|cuerpo" (los parámetros no pueden contener '|') */
     size_t params_len = strcspn(def, "|");
     char *params = malloc(params_len + 1);
     if (!params) return NAN;
     memcpy(params, def, params_len);
     params[params_len] = '\0';
+    if (!call_begin(name)) {
+        free(params);
+        return NAN;
+    }
 
     symbol_scope_push();
     int count = 0;
@@ -170,15 +201,21 @@ static double call_user_function(const char *name, const char *def, const ArgLis
         symbol_set_local(param, args->vals[count++]);
     free(params);
 
-    depth++;
-    int errors = 0;
-    double result = source_eval(def + params_len + 1, EVAL_BODY, &errors);
-    if (errors) line_aborted = 1;
-    depth--;
-    if (depth == 0) aborting = 0;
+    ParserContext body = { .is_sub_eval = EVAL_BODY, .in_function = 1 };
+    source_run(def + params_len + 1, &body);
     symbol_scope_pop();
-    /* Lo calculado a medias no es un resultado. */
-    return line_aborted ? NAN : result;
+    return call_end(&body);
+}
+
+double expression_eval(const char *name, const char *source, const char *var, double value, int *errors)
+{
+    if (!call_begin(name)) return NAN;
+    if (var) symbol_scope_push_inner(var, value);
+    ParserContext body = { .is_sub_eval = EVAL_BODY };
+    source_run(source, &body);
+    if (var) symbol_scope_pop();
+    *errors += body.errors;
+    return call_end(&body);
 }
 
 double function_call(const char *name, const ArgList *args)
@@ -202,5 +239,6 @@ double function_call(const char *name, const ArgList *args)
         fprintf(stderr, "%s%s() no es una función sin argumentos%s\n", PROJO, name, NORMAL);
         return NAN;
     }
+    if (!symbol_exists(name) && higher_order_usage(name)) return NAN;
     return symbol_get(name) * args->vals[0];
 }

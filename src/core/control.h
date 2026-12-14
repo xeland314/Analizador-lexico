@@ -1,6 +1,8 @@
 #ifndef CONTROL_H
 #define CONTROL_H
 
+#include "core/context.h"
+
 /**
  * @file control.h
  * @brief Bucles for y carga de archivos: construcciones que necesitan
@@ -13,9 +15,12 @@
 /**
  * Ejecuta un for completo tal como lo captura el lexer:
  *   "for (init; cond; paso) { ... }"  o  "for (x in [a, b, ...]) { ... }"
- * @return el valor de la última ejecución del cuerpo (0 si no se ejecutó).
+ * `ctx` es el contexto donde aparece el for: un return en el cuerpo lo termina
+ * y queda pendiente en él.
+ * @return el valor de la última vuelta que llegó al final del cuerpo, sin
+ *         contar las que cortó break o continue (0 si no hubo ninguna).
  */
-double loop_run(const char *text);
+double loop_run(ParserContext *ctx, const char *text);
 
 /**
  * Ejecuta un archivo línea a línea, como si se tecleara. Con EVAL_QUIET

@@ -28,26 +28,36 @@ const Local = struct { name: []const u8, value: f64 };
 /// Variables locales de todas las llamadas activas, una detrás de otra. Cada
 /// ámbito es el tramo final a partir de `start`: con las pocas variables que
 /// tiene una función, recorrerlo es más barato que una tabla por llamada.
+/// Un ámbito interior empieza donde el que lo contiene (así ve sus variables)
+/// y al cerrarse solo borra las suyas, desde `own`.
 var locals: std.ArrayList(Local) = .empty;
 
-const Scope = struct { start: usize, global: bool };
+const Scope = struct { start: usize, own: usize, global: bool };
 var scopes: std.ArrayList(Scope) = .empty;
 /// Ámbitos que no se pudieron abrir por falta de memoria (para cerrar los justos).
 var failed_scopes: usize = 0;
 
-fn pushScope(global: bool) void {
+fn pushScope(start: usize, global: bool) bool {
     if (failed_scopes == 0) {
-        if (scopes.append(allocator, .{ .start = locals.items.len, .global = global })) |_| return else |_| {}
+        if (scopes.append(allocator, .{ .start = start, .own = locals.items.len, .global = global })) |_| return true else |_| {}
     }
     failed_scopes += 1;
+    return false;
 }
 
 export fn symbol_scope_push() callconv(.c) void {
-    pushScope(false);
+    _ = pushScope(locals.items.len, false);
 }
 
 export fn symbol_scope_push_global() callconv(.c) void {
-    pushScope(true);
+    _ = pushScope(locals.items.len, true);
+}
+
+/// Ámbito de una expresión en línea: ve las locales de donde está escrita, más
+/// `name`, que tapa a cualquier otra con ese nombre.
+export fn symbol_scope_push_inner(name: [*c]const u8, value: f64) callconv(.c) void {
+    const start = if (scopes.getLastOrNull()) |outer| outer.start else locals.items.len;
+    if (pushScope(start, false)) appendLocal(std.mem.span(name), value);
 }
 
 export fn symbol_scope_pop() callconv(.c) void {
@@ -56,11 +66,11 @@ export fn symbol_scope_pop() callconv(.c) void {
         return;
     }
     const scope = scopes.pop() orelse return;
-    for (locals.items[scope.start..]) |l| allocator.free(l.name);
-    locals.shrinkRetainingCapacity(scope.start);
+    for (locals.items[scope.own..]) |l| allocator.free(l.name);
+    locals.shrinkRetainingCapacity(scope.own);
 }
 
-/// ¿Estamos dentro de una función (y no en el nivel global)?
+/// ¿Estamos dentro de una función o expresión en línea (y no en el nivel global)?
 fn inFunction() bool {
     const scope = scopes.getLastOrNull() orelse return false;
     return !scope.global;
@@ -72,7 +82,9 @@ fn currentLocals() []Local {
 }
 
 fn findLocal(name: []const u8) ?*Local {
-    for (currentLocals()) |*l| {
+    // De la más interior a la más exterior.
+    var it = std.mem.reverseIterator(currentLocals());
+    while (it.nextPtr()) |l| {
         if (std.mem.eql(u8, l.name, name)) return l;
     }
     return null;
@@ -81,8 +93,10 @@ fn findLocal(name: []const u8) ?*Local {
 fn setLocal(name: []const u8, value: f64) void {
     if (findLocal(name)) |l| {
         l.value = value;
-        return;
-    }
+    } else appendLocal(name, value);
+}
+
+fn appendLocal(name: []const u8, value: f64) void {
     const owned = allocator.dupe(u8, name) catch return;
     locals.append(allocator, .{ .name = owned, .value = value }) catch allocator.free(owned);
 }
