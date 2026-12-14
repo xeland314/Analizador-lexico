@@ -192,6 +192,141 @@ test "La línea no supera el máximo" {
     try expectEqual(@as(usize, le.max_line - 1), ed.len);
 }
 
+// --- Ctrl-R ---
+
+const CTRL_R = "\x12";
+
+fn searchHistory(h: *le.History) void {
+    for ([_][]const u8{ "sin(1)", "x = 5", "2 + cos(0)", "sin(2)", "sin(2) ", "SIN(2) ", "7º", "y = 1" }) |l| h.add(l);
+}
+
+/// Comprueba lo que se ve: prompt, texto y cursor.
+fn expectView(ed: *const le.Editor, prompt: []const u8, text: []const u8, cursor: usize) !void {
+    var buf: [128]u8 = undefined;
+    const v = ed.view(&buf);
+    try expectEqualStrings(prompt, v.prompt);
+    try expectEqualStrings(text, v.text);
+    try expectEqual(cursor, v.cursor);
+}
+
+test "Ctrl-R: busca hacia atrás mientras se escribe" {
+    var h = le.History.init(std.testing.allocator);
+    defer h.deinit();
+    searchHistory(&h);
+    var ed = le.Editor.init(&h);
+    _ = typeKeys(&ed, "abc" ++ LEFT);
+    try expectEqual(le.Action.refresh, typeKeys(&ed, CTRL_R));
+    try expectView(&ed, "(búsqueda)`': ", "abc", 2); // sin texto, la línea original
+    _ = typeKeys(&ed, CTRL_R);
+    try expectView(&ed, "(búsqueda)`': ", "abc", 2);
+    _ = typeKeys(&ed, " ");
+    try expectView(&ed, "(búsqueda)` ': ", "y = 1", 1);
+    _ = typeKeys(&ed, BS ++ "s");
+    try expectView(&ed, "(búsqueda)`s': ", "SIN(2) ", 0);
+    _ = typeKeys(&ed, CTRL_R ++ CTRL_R ++ CTRL_R);
+    try expectView(&ed, "(búsqueda)`s': ", "2 + cos(0)", 6);
+    _ = typeKeys(&ed, "i"); // la actual ya no vale: sigue hacia atrás
+    try expectView(&ed, "(búsqueda)`si': ", "sin(1)", 0);
+    _ = typeKeys(&ed, CTRL_R); // no hay más: conserva la última
+    try expectView(&ed, "(búsqueda fallida)`si': ", "sin(1)", 0);
+    _ = typeKeys(&ed, BS); // al acortar se vuelve a la más reciente
+    try expectView(&ed, "(búsqueda)`s': ", "SIN(2) ", 0);
+    _ = typeKeys(&ed, BS ++ BS);
+    try expectView(&ed, "(búsqueda)`': ", "abc", 2);
+    try expectLine(&ed, "abc", 2); // la línea no se ha tocado
+    try expectEqual(le.Action.none, ed.feed("º"[0])); // un carácter a medias no busca
+    try expectEqual(le.Action.refresh, ed.feed("º"[1]));
+    try expectView(&ed, "(búsqueda)`º': ", "7º", 1);
+    _ = typeKeys(&ed, BS);
+    try expectView(&ed, "(búsqueda)`': ", "abc", 2); // borra los dos bytes
+}
+
+test "Ctrl-R: las líneas iguales se saltan" {
+    var h = le.History.init(std.testing.allocator);
+    defer h.deinit();
+    for ([_][]const u8{ "a1", "b", "a2", "b", "a2" }) |l| h.add(l);
+    var ed = le.Editor.init(&h);
+    _ = typeKeys(&ed, CTRL_R ++ "a" ++ CTRL_R);
+    try expectView(&ed, "(búsqueda)`a': ", "a1", 0);
+}
+
+test "Ctrl-R: Enter ejecuta, Ctrl-C y Ctrl-G cancelan" {
+    var h = le.History.init(std.testing.allocator);
+    defer h.deinit();
+    searchHistory(&h);
+    var ed = le.Editor.init(&h);
+    try expectEqual(le.Action.submit, typeKeys(&ed, CTRL_R ++ "cos\r"));
+    try expectEqualStrings("2 + cos(0)", ed.line());
+
+    for ([_][]const u8{ "\x03", "\x07" }) |key| {
+        ed = le.Editor.init(&h);
+        _ = typeKeys(&ed, "abc" ++ LEFT ++ CTRL_R ++ "cos");
+        try expectEqual(le.Action.refresh, typeKeys(&ed, key)); // no cancela la línea
+        try expectView(&ed, "› ", "abc", 2);
+        try expectLine(&ed, "abc", 2);
+    }
+    try expectEqual(le.Action.cancel, ed.feed(0x03)); // el segundo Ctrl-C, sí
+
+    // Sin coincidencias, Enter ejecuta la línea original.
+    ed = le.Editor.init(&h);
+    _ = typeKeys(&ed, "abc" ++ CTRL_R ++ "zz");
+    try expectView(&ed, "(búsqueda fallida)`zz': ", "abc", 3);
+    try expectEqual(le.Action.submit, ed.feed('\r'));
+    try expectLine(&ed, "abc", 3);
+}
+
+test "Ctrl-R: las teclas de edición aceptan la coincidencia" {
+    var h = le.History.init(std.testing.allocator);
+    defer h.deinit();
+    searchHistory(&h);
+    const cases = [_]struct { []const u8, []const u8, usize }{
+        .{ "\x1b", "2 + cos(0)", 4 },
+        .{ RIGHT, "2 + cos(0)", 5 },
+        .{ LEFT, "2 + cos(0)", 3 },
+        .{ HOME, "2 + cos(0)", 0 },
+        .{ END, "2 + cos(0)", 10 },
+        .{ "\x01", "2 + cos(0)", 0 }, // Ctrl-A
+        .{ "\x0b", "2 + ", 4 }, // Ctrl-K
+        .{ DEL, "2 + os(0)", 4 },
+        .{ UP, "x = 5", 5 }, // el historial sigue desde la coincidencia
+        .{ DOWN, "sin(2)", 6 },
+        .{ "\x07\x1b", "borrador", 8 },
+    };
+    for (cases) |case| {
+        var ed = le.Editor.init(&h);
+        _ = typeKeys(&ed, "borrador" ++ CTRL_R ++ "cos");
+        try expectEqual(le.Action.refresh, typeKeys(&ed, case[0]));
+        try expectLine(&ed, case[1], case[2]);
+        var buf: [128]u8 = undefined;
+        try expectEqualStrings("› ", ed.view(&buf).prompt);
+    }
+    // El borrador se recupera bajando por el historial.
+    var ed = le.Editor.init(&h);
+    _ = typeKeys(&ed, "borrador" ++ CTRL_R ++ "y =" ++ "\x1b");
+    ed.loneEscape(); // tras un Esc suelto se puede escribir enseguida
+    _ = typeKeys(&ed, "b");
+    try expectLine(&ed, "by = 1", 1);
+    _ = typeKeys(&ed, DOWN);
+    try expectLine(&ed, "borrador", 8);
+}
+
+test "Ctrl-R: historial vacío, búsqueda demasiado larga y líneas enormes" {
+    var h = le.History.init(std.testing.allocator);
+    defer h.deinit();
+    var ed = le.Editor.init(&h);
+    _ = typeKeys(&ed, CTRL_R ++ CTRL_R ++ "x" ++ CTRL_R);
+    try expectView(&ed, "(búsqueda fallida)`x': ", "", 0);
+    try expectEqual(le.Action.eof, ed.feed(0x04)); // Ctrl-D sigue saliendo
+
+    h.add("z" ** (le.max_line + 100) ++ "fin"); // no cabe en el editor: se recorta
+    ed = le.Editor.init(&h);
+    _ = typeKeys(&ed, CTRL_R ++ "fin");
+    try expectView(&ed, "(búsqueda fallida)`fin': ", "", 0);
+    _ = typeKeys(&ed, BS ** 3 ++ "z" ** 100);
+    _ = typeKeys(&ed, "\x1b");
+    try expectEqual(@as(usize, le.max_line - 1), ed.len);
+}
+
 // --- Autocompletado ---
 
 fn fakeCollect(_: ?*anyopaque, prefix: []const u8, out: *le.Candidates) void {
@@ -590,9 +725,9 @@ test "Ediciones al azar: la pantalla es siempre la de pintar de una vez" {
     h.add("1 + 2");
     h.add("sin(0.123456789) * 漢字漢字漢字 + cos(90º) - 1234567890");
     const choices = [_][]const u8{
-        "1",  "+",  "x = ",  "漢",      "😀",     "e\u{301}",  "º",   "sin(", LEFT,   RIGHT,
-        HOME, END,  DEL,     BS,         UP,         DOWN,        "\x17", "\x0b", "\x15", "\x1b[1;5D",
-        LEFT, LEFT, "# a #", "12345678", "87654321", "\x1b[1;5C",
+        "1",  "+",  "x = ",  "漢",      "😀",     "e\u{301}",  "º",                             "sin(",                         LEFT,                             RIGHT,
+        HOME, END,  DEL,     BS,         UP,         DOWN,        "\x17",                           "\x0b",                         "\x15",                           "\x1b[1;5D",
+        LEFT, LEFT, "# a #", "12345678", "87654321", "\x1b[1;5C", CTRL_R ++ "1" ++ CTRL_R ++ RIGHT, CTRL_R ++ "(x" ++ BS ++ "\x07", CTRL_R ++ "漢" ++ CTRL_R ++ END,
     };
     var prng = std.Random.DefaultPrng.init(314);
     const random = prng.random();
@@ -674,4 +809,30 @@ test "^ en la línea repetida, entera o recortada" {
             }
         }
     }
+}
+
+test "Ctrl-R en pantalla: la búsqueda puede ocupar varias filas" {
+    var h = le.History.init(std.testing.allocator);
+    defer h.deinit();
+    h.add("123456789 + cos(1)");
+    var c = try Console.init(&h, 20);
+    try c.keys("abc" ++ CTRL_R);
+    try c.term.expectRow(1, "(búsqueda)`': abc");
+    try c.keys("cos");
+    try c.term.expectRow(1, "(búsqueda)`cos': 123");
+    try c.term.expectRow(2, "456789 + cos(1)");
+    try c.term.expectCursor(2, 9);
+    try c.keys("x");
+    try c.term.expectRow(1, "(búsqueda fallida)`c");
+    try c.term.expectRow(2, "osx': 123456789 + co");
+    try c.term.expectRow(3, "s(1)");
+    try c.term.expectCursor(2, 18);
+    try c.keys("\x07");
+    try c.term.expectRow(1, "› abc");
+    try c.term.expectRow(2, "");
+    try c.term.expectCursor(1, 5);
+    try c.keys(CTRL_R ++ "cos" ++ "\r"); // Enter deja la línea con su prompt
+    try c.term.expectRow(1, "› 123456789 + cos(1)");
+    try c.term.expectCursor(2, 0);
+    try c.term.expectRow(2, "");
 }

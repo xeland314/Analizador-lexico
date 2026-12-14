@@ -4,7 +4,7 @@
 //! lexer.l). Si stdin y stdout son una terminal POSIX, la línea se edita en
 //! modo raw con:
 //!   ← →  / Ctrl-B Ctrl-F     mover el cursor (Ctrl/Alt + ← → por palabras)
-//!   ↑ ↓  / Ctrl-P Ctrl-N     historial
+//!   ↑ ↓  / Ctrl-P Ctrl-N     historial; Ctrl-R busca en él
 //!   Inicio Fin / Ctrl-A Ctrl-E
 //!   Retroceso, Supr, Ctrl-U (borrar hasta el inicio), Ctrl-K (hasta el final),
 //!   Ctrl-W (palabra anterior), Ctrl-L (limpiar pantalla)
@@ -265,6 +265,21 @@ pub fn highlight(w: *std.Io.Writer, s: []const u8) !void {
 
 pub const Action = enum { none, refresh, submit, eof, cancel, clear_screen, list_completions };
 
+/// Búsqueda con Ctrl-R. La línea original sigue en `Editor.buf` hasta que se
+/// acepta una coincidencia, así que cancelar es olvidar la búsqueda.
+const Search = struct {
+    query: [64]u8 = undefined,
+    len: usize = 0,
+    match: ?usize = null, // posición en el historial
+    at: usize = 0, // dónde empieza lo buscado dentro de la coincidencia
+    /// No hay más coincidencias: se sigue mostrando la última.
+    failed: bool = false,
+
+    fn text(self: *const Search) []const u8 {
+        return self.query[0..self.len];
+    }
+};
+
 pub const Editor = struct {
     buf: [max_line]u8 = undefined,
     len: usize = 0,
@@ -275,6 +290,7 @@ pub const Editor = struct {
     draft: [max_line]u8 = undefined, // la línea nueva mientras se navega el historial
     draft_len: usize = 0,
     state: enum { normal, esc, csi, ss3 } = .normal,
+    search: ?Search = null,
     params: [8]u8 = undefined,
     params_len: usize = 0,
     completer: ?Completer = null,
@@ -289,15 +305,27 @@ pub const Editor = struct {
         return self.buf[0..self.len];
     }
 
-    /// Lo que debe verse en pantalla.
-    pub fn view(self: *const Editor) View {
-        return .{ .text = self.line(), .cursor = self.cursor };
+    /// Lo que debe verse en pantalla. El prompt de la búsqueda se escribe en `buf`.
+    pub fn view(self: *const Editor, buf: *[128]u8) View {
+        const own = View{ .text = self.line(), .cursor = self.cursor };
+        const search = if (self.search) |*found| found else return own;
+        const label = if (search.failed) "búsqueda fallida" else "búsqueda";
+        return .{
+            .prompt = std.fmt.bufPrint(buf, "({s})`{s}': ", .{ label, search.text() }) catch unreachable,
+            .text = if (search.match) |m| self.historyLine(m) else own.text,
+            .cursor = if (search.match != null) search.at else own.cursor,
+        };
+    }
+
+    /// Tras un Esc no ha llegado nada más: era la tecla, no una secuencia.
+    pub fn loneEscape(self: *Editor) void {
+        if (self.state == .esc) self.state = .normal;
     }
 
     /// Procesa un byte de entrada y dice qué debe hacer el llamador.
     pub fn feed(self: *Editor, byte: u8) Action {
         return switch (self.state) {
-            .normal => self.feedNormal(byte),
+            .normal => if (self.search != null) self.feedSearch(byte) else self.feedNormal(byte),
             .esc => self.feedEsc(byte),
             .csi => self.feedCsi(byte),
             .ss3 => self.feedSs3(byte),
@@ -319,6 +347,10 @@ pub const Editor = struct {
             0x06 => self.right(), // Ctrl-F
             0x10 => self.historyPrev(), // Ctrl-P
             0x0e => self.historyNext(), // Ctrl-N
+            0x12 => blk: { // Ctrl-R
+                self.search = .{};
+                break :blk .refresh;
+            },
             0x03 => .cancel, // Ctrl-C
             0x04 => if (self.len == 0) .eof else self.delete(), // Ctrl-D
             0x0b => self.killRange(self.cursor, self.len), // Ctrl-K
@@ -503,13 +535,23 @@ pub const Editor = struct {
 
     fn historyPrev(self: *Editor) Action {
         if (self.hist_pos == 0) return .none;
+        self.goToHistory(self.hist_pos - 1);
+        return .refresh;
+    }
+
+    fn goToHistory(self: *Editor, pos: usize) void {
         if (self.hist_pos == self.history.len) {
             @memcpy(self.draft[0..self.len], self.line());
             self.draft_len = self.len;
         }
-        self.hist_pos -= 1;
-        self.load(self.history.entries[self.hist_pos]);
-        return .refresh;
+        self.hist_pos = pos;
+        self.load(self.historyLine(pos));
+    }
+
+    /// Una línea del historial, recortada a lo que admite el editor.
+    fn historyLine(self: *const Editor, pos: usize) []const u8 {
+        const entry = self.history.entries[pos];
+        return entry[0..@min(entry.len, max_line - 1)];
     }
 
     fn historyNext(self: *Editor) Action {
@@ -518,15 +560,77 @@ pub const Editor = struct {
         if (self.hist_pos == self.history.len)
             self.load(self.draft[0..self.draft_len])
         else
-            self.load(self.history.entries[self.hist_pos]);
+            self.load(self.historyLine(self.hist_pos));
         return .refresh;
     }
 
     fn load(self: *Editor, text: []const u8) void {
-        const n = @min(text.len, max_line - 1);
-        std.mem.copyForwards(u8, self.buf[0..n], text[0..n]);
-        self.len = n;
-        self.cursor = n;
+        @memcpy(self.buf[0..text.len], text);
+        self.len = text.len;
+        self.cursor = text.len;
+    }
+
+    // --- búsqueda en el historial ---
+
+    fn feedSearch(self: *Editor, c: u8) Action {
+        const search = &self.search.?;
+        switch (c) {
+            0x12 => if (search.len > 0) self.searchBack(search.match orelse self.history.len), // Ctrl-R: otra anterior
+            0x7f, 0x08 => {
+                // Con menos texto puede valer una más reciente: se empieza de nuevo.
+                search.len = prevChar(search.text(), search.len);
+                search.match = null;
+                search.failed = false;
+                if (search.len > 0) self.searchBack(self.history.len);
+            },
+            0x03, 0x07 => self.search = null, // Ctrl-C, Ctrl-G
+            else => {
+                if (c >= 0x20) {
+                    if (search.len == search.query.len) return .none;
+                    search.query[search.len] = c;
+                    search.len += 1;
+                    if (endsIncomplete(search.text())) return .none;
+                    // La coincidencia actual puede seguir valiendo.
+                    self.searchBack(if (search.match) |m| m + 1 else self.history.len);
+                    return .refresh;
+                }
+                // Enter, Esc y las demás teclas aceptan la coincidencia y luego
+                // hacen lo de siempre.
+                self.acceptSearch();
+                const action = self.feedNormal(c);
+                return if (action == .none) .refresh else action;
+            },
+        }
+        return .refresh;
+    }
+
+    /// Busca la coincidencia más reciente anterior a `end`, sin distinguir
+    /// mayúsculas, como el autocompletado.
+    fn searchBack(self: *Editor, end: usize) void {
+        const search = &self.search.?;
+        var i = end;
+        while (i > 0) {
+            i -= 1;
+            const text = self.historyLine(i);
+            const at = std.ascii.indexOfIgnoreCase(text, search.text()) orelse continue;
+            // Otro Ctrl-R debe cambiar lo que se ve: las repetidas se saltan.
+            if (search.match) |m| {
+                if (i < m and std.mem.eql(u8, text, self.historyLine(m))) continue;
+            }
+            search.match = i;
+            search.at = at;
+            search.failed = false;
+            return;
+        }
+        search.failed = true;
+    }
+
+    fn acceptSearch(self: *Editor) void {
+        const search = self.search.?;
+        self.search = null;
+        const m = search.match orelse return;
+        self.goToHistory(m); // ↑ y ↓ siguen desde aquí, y el borrador no se pierde
+        self.cursor = search.at;
     }
 };
 
@@ -869,27 +973,37 @@ fn readInteractive(ed: *Editor) ?[]const u8 {
         const n = std.posix.read(stdin_fd, &byte) catch return null;
         if (n == 0) return null;
         action = ed.feed(byte[0]);
+        if (byte[0] == 0x1b and !inputWithin(100)) ed.loneEscape();
     }
+}
+
+/// ¿Llega algo por stdin en `ms` milisegundos? Los bytes de una tecla como ←
+/// (Esc [ D) llegan juntos, así que distingue la tecla Esc de una secuencia.
+fn inputWithin(ms: i32) bool {
+    var fds = [_]std.posix.pollfd{.{ .fd = stdin_fd, .events = std.posix.POLL.IN, .revents = 0 }};
+    return (std.posix.poll(&fds, ms) catch 1) != 0;
 }
 
 /// Lleva a la pantalla una acción del editor. Devuelve true si la línea ha terminado.
 pub fn perform(action: Action, ed: *Editor, painter: *Painter, w: *std.Io.Writer, width: usize) !bool {
+    var buf: [128]u8 = undefined;
+    const view = ed.view(&buf);
     switch (action) {
         .none => {},
-        .refresh => try painter.refresh(w, ed.view(), width),
+        .refresh => try painter.refresh(w, view, width),
         .submit, .eof, .cancel => {
-            try painter.finish(w, ed.view(), width, if (action == .cancel) "^C" else "");
+            try painter.finish(w, view, width, if (action == .cancel) "^C" else "");
             return true;
         },
         .clear_screen => {
             try w.writeAll("\x1b[H\x1b[2J");
             painter.reset();
-            try painter.refresh(w, ed.view(), width);
+            try painter.refresh(w, view, width);
         },
         .list_completions => {
-            try painter.finish(w, ed.view(), width, "");
+            try painter.finish(w, view, width, "");
             try listCompletions(w, &ed.candidates, width);
-            try painter.refresh(w, ed.view(), width);
+            try painter.refresh(w, view, width);
         },
     }
     return false;

@@ -71,7 +71,7 @@ motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
 - [x] **Ctrl-C a mitad de un `for` o una función** (S): solo borra la línea
   actual; para abandonar la captura hay que cerrar las llaves o pulsar Ctrl-D.
   Avisar al lexer de la cancelación para que la descarte.
-- [ ] **Búsqueda en el historial con Ctrl-R** (M), como en bash.
+- [x] **Búsqueda en el historial con Ctrl-R** (M), como en bash.
 - [ ] **Resaltar paréntesis emparejados** (S) y marcar en rojo los que no
   cierran mientras se escribe.
 - [ ] **Editor de línea en Windows** (M): hoy Windows usa la entrada de la
@@ -142,5 +142,5 @@ motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
 2. ~~Variables locales en funciones y cuerpos de varias líneas.~~ Hecho.
 3. ~~Tests en macOS, instalador en los releases, versión en el binario, opciones
    y Ctrl-C a mitad de una captura.~~ Hecho.
-4. Líneas largas en el editor y Ctrl-R.
+4. ~~Líneas largas en el editor y Ctrl-R.~~ Hecho.
 5. `break`/`continue`, expresiones en línea para `sum`/`plot`, listas.
