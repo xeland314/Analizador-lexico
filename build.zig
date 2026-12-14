@@ -40,8 +40,15 @@ fn addCalculator(b: *std.Build, step: *std.Build.Step.Compile, gen: Generated, s
     step.addIncludePath(b.path("src"));
     step.addIncludePath(gen.header.dirname());
     step.addCSourceFile(.{ .file = gen.parser, .flags = &c_flags });
-    // El código generado por flex no es nuestro: sin advertencias.
-    step.addCSourceFile(.{ .file = gen.lexer, .flags = &.{ "-std=c99", "-Wno-everything" } });
+    // El código generado por flex no es nuestro: sin advertencias, salvo las
+    // funciones sin declarar. Con -std=c99, strdup y fileno solo se declaran si
+    // se pide POSIX; sin declarar, strdup "devuelve int" y trunca el puntero.
+    step.addCSourceFile(.{ .file = gen.lexer, .flags = &.{
+        "-std=c99",
+        "-D_POSIX_C_SOURCE=200809L",
+        "-Wno-everything",
+        "-Werror=implicit-function-declaration",
+    } });
     step.addCSourceFiles(.{ .root = b.path("src"), .files = &c_sources, .flags = &c_flags });
     step.addObject(symbols);
     step.linkLibC();

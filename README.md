@@ -478,6 +478,7 @@ literalB = 1.02957670928772
 - Funciones nuevas: `floor`, `ceil`, `trunc`, `round(x[, n])`, `min`, `max`, `gcd`, `lcm`, `nCr`, `nPr` y `random([a, b])`, con alias en español. Las predefinidas tienen prioridad sobre las de usuario homónimas (se avisa al definirlas).
 - Variables locales en funciones. **Cambio incompatible:** una función ya no puede crear variables globales; hay que asignarlas antes, fuera de ella.
 - Cuerpos de función de varias líneas y sin el límite de 512 bytes. Límite de 10 000 000 llamadas por línea (`CALC_MAX_CALLS`).
+- Corregido: los binarios de Linux publicados hasta la v3.3.1 se cerraban con un fallo de segmentación al usar variables o funciones.
 
 ### v3.3.1 — Ayuda por temas
 

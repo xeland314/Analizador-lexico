@@ -42,6 +42,13 @@ jobs:
       - name: Prueba rápida del ejecutable
         run: echo "2+3*4" | ./zig-out/bin/calculadora
 
+      # La release de Linux se enlaza con musl, no con la glibc del sistema.
+      - name: Prueba rápida del ejecutable musl (el que se publica)
+        run: |
+          zig build -Doptimize=ReleaseSafe -Dtarget=x86_64-linux-musl --prefix out/x86_64-linux-musl
+          printf 'x = 5\nf(a) => a * 2\nf(x) + 32\n' | ./out/x86_64-linux-musl/bin/calculadora | tee salida.txt
+          grep -q 42 salida.txt
+
       - name: Compilación cruzada wasm32-wasi
         run: zig build -Doptimize=ReleaseSmall -Dtarget=wasm32-wasi --prefix out/wasm32-wasi
 
