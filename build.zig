@@ -89,6 +89,7 @@ pub fn build(b: *std.Build) void {
     const exe = b.addExecutable(.{
         .name = "calculadora",
         .root_module = b.createModule(.{ .target = target, .optimize = optimize }),
+        .win32_manifest = b.path("packaging/calculadora.manifest"), // solo en Windows
     });
     addCalculator(b, exe, gen, symbols);
     exe.addObject(editor);

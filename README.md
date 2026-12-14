@@ -409,7 +409,7 @@ Si la entrada viene de un archivo o tubería (`< entrada.txt`), o en WASM y Wind
 
 ### Integración continua / Descargas
 
-Cada push y pull request a `main` ejecuta en GitHub Actions la compilación y los tests en Linux y macOS, las pruebas del ejecutable (también del enlazado con musl, el que se publica), ASan/UBSan y la compilación cruzada a `wasm32-wasi`, Windows y macOS ([`ci.yml`](.github/workflows/ci.yml)).
+Cada push y pull request a `main` ejecuta en GitHub Actions la compilación y los tests en Linux y macOS, las pruebas del ejecutable (también del enlazado con musl, el que se publica), ASan/UBSan y la compilación cruzada a `wasm32-wasi`, Windows, macOS y Linux ARM. Los binarios de Windows y ARM se ejecutan después en esos sistemas ([`ci.yml`](.github/workflows/ci.yml)).
 
 Al publicar una etiqueta `v*` se generan binarios listos para usar en la página de [Releases](https://github.com/xeland314/Analizador-lexico/releases) ([`release.yml`](.github/workflows/release.yml)): Linux (x86_64 y aarch64, estáticos), Windows x86_64 (`.zip`), macOS (x86_64 y aarch64) y `calculadora.wasm` para WASI (por ejemplo `wasmtime calculadora-vX.Y.Z-wasm32-wasi.wasm`), junto con `SHA256SUMS.txt`.
 
@@ -491,7 +491,8 @@ literalB = 1.02957670928772
 - Opciones: `-e EXPRESIÓN`, archivos como argumento, `--version`, `--help` y `--no-color`. `NO_COLOR` quita ahora todos los colores.
 - `Ctrl-C` abandona también el bloque, `for` o función a medio escribir.
 - Los releases de Linux incluyen el instalador.
-- CI: tests en macOS, sanitizers y pruebas del ejecutable que se publica.
+- En Windows, los argumentos y los nombres de archivo van en UTF-8 (`-e "sin(30º)"`).
+- CI: tests en macOS, sanitizers y pruebas de los ejecutables que se publican, también en Windows y Linux ARM.
 
 ### v3.4 — Formato, ans, funciones nuevas y variables locales
 

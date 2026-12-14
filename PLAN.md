@@ -88,7 +88,7 @@ motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
   Homebrew en el `PATH`).
 - [ ] **Fuzzing breve en la CI** (S): un minuto de `zig build test --fuzz`
   (`make sanitize` ya se ejecuta en cada push).
-- [ ] **Ejecutar los binarios de Windows y ARM** (S): la CI solo los compila.
+- [x] **Ejecutar los binarios de Windows y ARM** (S): la CI solo los compila.
   Pasarles `tests/cli/run.sh` (runner de Windows, runner ARM o QEMU).
 - [ ] **Cobertura del código C** (M): compilar con `--coverage` o usar `kcov`
   en la CI y publicar el informe.

@@ -60,8 +60,49 @@ jobs:
       - name: Compilación cruzada aarch64-macos
         run: zig build -Doptimize=ReleaseSafe -Dtarget=aarch64-macos --prefix out/aarch64-macos
 
+      - name: Compilación cruzada aarch64-linux-musl
+        run: zig build -Doptimize=ReleaseSafe -Dtarget=aarch64-linux-musl --prefix out/aarch64-linux-musl
+
       - name: Listar artefactos
         run: ls -lR out
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: binarios
+          path: |
+            out/x86_64-windows/bin/calculadora.exe
+            out/aarch64-linux-musl/bin/calculadora
+          retention-days: 1
+
+  # Los binarios compilados en Linux se ejecutan en el sistema al que van.
+  ejecutar:
+    name: Ejecutar (${{ matrix.target }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-windows, runner: windows-latest, exe: calculadora.exe }
+          - { target: aarch64-linux-musl, runner: ubuntu-24.04-arm, exe: calculadora }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Sin convertir los finales de línea
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: binarios
+          path: out
+
+      - name: Pruebas del ejecutable
+        run: |
+          chmod +x "out/${{ matrix.target }}/bin/${{ matrix.exe }}"
+          tests/cli/run.sh "out/${{ matrix.target }}/bin/${{ matrix.exe }}"
 
   macos:
     name: Compilar y probar (macOS)
