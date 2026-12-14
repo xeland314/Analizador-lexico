@@ -5,6 +5,7 @@
 #   packaging/install.sh --user           instala en ~/.local (sin sudo)
 #   packaging/install.sh --prefix DIR     instala en DIR
 #   packaging/install.sh --binary RUTA    instala un binario ya compilado
+#                                         (en un release, el que trae al lado)
 #   packaging/install.sh --uninstall      desinstala (con el mismo prefijo)
 #
 # Instala el ejecutable, la página de manual, una entrada de menú (se abre
@@ -20,7 +21,7 @@ BINARY=
 BUILD=
 ACTION=install
 
-usage() { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 say()   { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 fail()  { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
@@ -95,6 +96,10 @@ fi
 
 # --- Compilar -------------------------------------------------------------------
 
+# Descomprimido de un release no hay código fuente, sino el binario ya compilado.
+if [ -z "$BINARY" ] && [ ! -f "$ROOT/build.zig" ] && [ -x "$ROOT/$NAME" ]; then
+    BINARY=$ROOT/$NAME
+fi
 if [ -z "$BINARY" ]; then
     ZIG=${ZIG:-}
     if [ -z "$ZIG" ]; then
@@ -121,7 +126,11 @@ STAGE=$(mktemp -d)
 trap 'rm -rf "$STAGE" ${BUILD:+"$BUILD"}' EXIT INT TERM
 
 install -Dm755 "$BINARY"                          "$STAGE/bin/$NAME"
-install -Dm644 "$ROOT/packaging/$NAME.1"          "$STAGE/share/man/man1/$NAME.1"
+# Los binarios anteriores a la v3.5 no tienen --version: ignoran los argumentos.
+VERSION=$("$BINARY" --version </dev/null | sed -n "s/^$NAME \([0-9][0-9A-Za-z.+-]*\)\$/\1/p")
+install -d "$STAGE/share/man/man1"
+sed "1s/ @VERSION@/${VERSION:+ $VERSION}/" "$ROOT/packaging/$NAME.1" > "$STAGE/share/man/man1/$NAME.1"
+chmod 644 "$STAGE/share/man/man1/$NAME.1"
 gzip -9n "$STAGE/share/man/man1/$NAME.1"
 install -Dm644 "$ROOT/packaging/$NAME.desktop"    "$STAGE/share/applications/$NAME.desktop"
 install -Dm644 "$ROOT/README.md"                  "$STAGE/share/doc/$NAME/README.md"
