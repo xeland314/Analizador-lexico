@@ -39,15 +39,17 @@ jobs:
       - name: Tests
         run: zig build test --summary all
 
-      - name: Prueba rápida del ejecutable
-        run: echo "2+3*4" | ./zig-out/bin/calculadora
+      - name: Pruebas del ejecutable
+        run: tests/cli/run.sh
 
       # La release de Linux se enlaza con musl, no con la glibc del sistema.
-      - name: Prueba rápida del ejecutable musl (el que se publica)
+      - name: Pruebas del ejecutable musl (el que se publica)
         run: |
           zig build -Doptimize=ReleaseSafe -Dtarget=x86_64-linux-musl --prefix out/x86_64-linux-musl
-          printf 'x = 5\nf(a) => a * 2\nf(x) + 32\n' | ./out/x86_64-linux-musl/bin/calculadora | tee salida.txt
-          grep -q 42 salida.txt
+          tests/cli/run.sh out/x86_64-linux-musl/bin/calculadora
+
+      - name: ASan y UBSan
+        run: make sanitize ZIG=zig
 
       - name: Compilación cruzada wasm32-wasi
         run: zig build -Doptimize=ReleaseSmall -Dtarget=wasm32-wasi --prefix out/wasm32-wasi
@@ -60,3 +62,31 @@ jobs:
 
       - name: Listar artefactos
         run: ls -lR out
+
+  macos:
+    name: Compilar y probar (macOS)
+    # Zig 0.15.2 no enlaza con el SDK de macos-latest (símbolos sin definir).
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+
+      # El bison de macOS es el 2.3; el de Homebrew no se enlaza en el PATH.
+      - name: Instalar bison y flex
+        run: |
+          brew install bison flex
+          echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix flex)/bin" >> "$GITHUB_PATH"
+
+      - name: Instalar Zig 0.15.2
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.15.2
+
+      - name: Compilar
+        run: zig build --summary all
+
+      - name: Tests
+        run: zig build test --summary all
+
+      - name: Pruebas del ejecutable
+        run: tests/cli/run.sh
