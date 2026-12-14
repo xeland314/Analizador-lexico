@@ -108,6 +108,30 @@ test "Literales en otras bases" {
     try expectApprox(5 + 2, "b\"101\" + t\"2\"");
 }
 
+test "ans: último resultado, de solo lectura" {
+    try expectApprox(12, "5 + 1\nans * 2");
+    try expectApprox(8, "x_ans = 7\nans + 1"); // también tras una asignación
+    // No se puede asignar, ni con ++ ni como variable de un for.
+    try expectApprox(6, "6\nans = 4\nans");
+    try expectApprox(6, "6\nans++\nans");
+    try expectApprox(6, "6\nfor (ans in [1, 2]) { 1 }\nans");
+    // Una línea con error no lo cambia, ni los pasos internos de una función.
+    try expectApprox(6, "6\n1 ++ 2\nans");
+    _ = try evaluate("ans_f(x) => { y = x * 2; ans + y }");
+    try expectApprox(16, "10\nans_f(3)");
+    // Un parámetro puede llamarse ans.
+    _ = try evaluate("ans_g(ans) => ans * 2");
+    try expectApprox(100, "1\nans_g(50)");
+}
+
+test "Funciones sin argumentos" {
+    const r = try evaluate("random()");
+    try expect(r >= 0 and r < 1);
+    try expectApprox(3, "max(1, 3, 2)");
+    try expect(std.math.isNan(try evaluate("no_existe_()")));
+    try expectApprox(5, "if (0) { random() } else { 5 }");
+}
+
 test "Constantes" {
     try expectApprox(std.math.pi, "pi");
     try expectApprox(std.math.e, "euler");

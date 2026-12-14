@@ -5,11 +5,13 @@
  * `help <tema>` muestra el detalle de uno (basta un prefijo: `help op`) y
  * `help todo` todos seguidos. Cada línea cabe en 80 columnas.
  */
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
 #include "ui/help.h"
 #include "ui/colors.h"
+#include "math/builtins/math_builtins.h"
 
 #define TITULO(t)         printf("%s%s%s\n", CCELESTE, t, NORMAL)
 #define ITEM(k, fmt, ...) do { clave(k); printf(fmt "\n", ##__VA_ARGS__); } while (0)
@@ -84,6 +86,7 @@ static void tema_operadores(void)
     TITULO("Variables");
     ITEM("x = 10", "asignación; también +=  -=  *=  /=");
     ITEM("x++  ++x", "incremento (x-- y --x: decremento)");
+    ITEM("ans", "último resultado (solo lectura): 5 + 1, y luego ans * 2");
     NOTA("Una variable sin asignar vale 0. Comentarios: # texto #");
     EJ("r = 2   area = pi * r^2   5!   |-3|   sin(90º)");
 }
@@ -96,11 +99,19 @@ static void tema_funciones(void)
     ITEM("Hiperbólicas", "sinh/senh, cosh, tanh, asinh/asenh, acosh, atanh");
     ITEM("Log y exp", "log/ln, log10, log2, exp");
     ITEM("Otras", "sqrt, cbrt, abs, gamma, hypot(x, y)");
+    ITEM("Redondeo", "floor, ceil, trunc, round(x), round(x, decimales)");
+    ITEM("Varios valores", "min(a, b, ...), max, gcd/mcd, lcm/mcm");
+    ITEM("Combinatoria", "nCr(n, r), nPr(n, r)");
+    ITEM("Azar", "random() en [0, 1), random(a, b) (o aleatorio)");
     NOTA("Los ángulos van en radianes; con º, ° o deg se pasan de grados.");
     TITULO("Funciones de usuario");
     ITEM("f(x) => cuerpo", "define f (también con ->). Varios parámetros:");
     NOTA("                     g(x, y) => x^2 + y^2. Se pueden redefinir y ser");
     NOTA("                     recursivas (hasta 128 llamadas anidadas).");
+    NOTA("Si el cuerpo deja llaves abiertas, sigue en las líneas siguientes.");
+    NOTA("Los parámetros y las variables que crea una función son locales;");
+    NOTA("si ya existe una global con ese nombre, la asignación la cambia.");
+    NOTA("Límite: 10 000 000 llamadas por línea (variable CALC_MAX_CALLS).");
     EJ("cuad(x) => x^2      cuad(7)");
     EJ("fact(n) => n <= 1 ? 1 : n * fact(n - 1)      fact(10)");
 }
@@ -137,6 +148,7 @@ static void tema_comandos(void)
     TITULO("Comandos");
     ITEM("print(expr)", "muestra un valor (útil dentro de for y funciones)");
     ITEM("printline()", "línea divisoria");
+    ITEM("decimales(n)", "muestra n decimales (0-16); decimales(): automático");
     ITEM("tabla_de_valores", "lista las variables (o registro_de_valores)");
     ITEM("cargar(\"archivo\")", "ejecuta un archivo como si se tecleara");
     ITEM("help [tema]", "esta ayuda (también info)");
@@ -161,12 +173,13 @@ static void tema_teclado(void)
 
 static void tema_novedades(void)
 {
-    TITULO("Novedades de la v3.3");
-    NOTA("- Bucles for (índice y lista) y if / else if / else.");
-    NOTA("- deriv, integral, sum y plot; cargar(\"archivo\").");
-    NOTA("- Tab autocompleta, colores al escribir, historial entre sesiones.");
-    NOTA("- Errores en español que señalan la columna con ^.");
-    NOTA("- Romanos exactos hasta 2^53 - 1 e instalador para Linux.");
+    TITULO("Novedades de la v3.4");
+    NOTA("- Salida limpia (5, no 5.0000); decimales(n) la ajusta; ans = último.");
+    NOTA("- floor, ceil, round, min, max, gcd, lcm, nCr, nPr y random.");
+    NOTA("- Variables locales en funciones: ya no crean globales (cambio).");
+    NOTA("- Funciones de varias líneas; CALC_MAX_CALLS limita las llamadas.");
+    NOTA("- 1 ++ 2 ya no muestra 1 (ni asigna) antes de dar el error.");
+    NOTA("- help admite palabras del lenguaje: help for, help bin, help +.");
 }
 
 static const struct {
@@ -193,6 +206,40 @@ static void lista_de_temas(void)
         printf("  %s%-11s%s %s\n", NAMARILLO, TEMAS[i].nombre, NORMAL, TEMAS[i].descripcion);
 }
 
+/* Palabras del lenguaje que llevan a un tema: help for, help bin, help +...
+   Entre espacios y en minúsculas. */
+static const struct { const char *tema, *palabras; } PALABRAS[] = {
+    { "bases", " convertir convert cambio_de_base bin trn ctn ptl qui quin snr hpt hep"
+               " oct nnr nnl dec hxl hxd hex pi euler " },
+    { "romanos", " rom " },
+    { "operadores", " + - * / % ^ ! = += -= *= /= ++ -- == != < <= > >= && || ? : ?: ( ) [ ] |"
+                    " xor nor deg º ° ans " },
+    { "funciones", " => -> " },
+    { "control", " if else for in { " },
+    { "calculo", " deriv integral sum plot " },
+    { "comandos", " print printline tabla_de_valores registro_de_valores cargar decimales"
+                  " help info exit close end " },
+};
+
+/* Tema en el que se explica `word`, o NULL. Vale también "sin(" o "for(". */
+static const char *topic_of_word(const char *word)
+{
+    char key[40];
+    size_t n = 1;
+    key[0] = ' ';
+    for (; *word && n < sizeof key - 2; word++) {
+        if (*word == '(' && n > 1) break;
+        key[n++] = (char)tolower((unsigned char)*word);
+    }
+    key[n] = '\0';
+    if (builtin_exists(key + 1)) return "funciones";
+    key[n++] = ' ';
+    key[n] = '\0';
+    for (size_t i = 0; n > 2 && i < sizeof PALABRAS / sizeof *PALABRAS; i++)
+        if (strstr(PALABRAS[i].palabras, key)) return PALABRAS[i].tema;
+    return NULL;
+}
+
 /* --- Puntos de entrada ------------------------------------------------------ */
 
 void show_help(void)
@@ -217,6 +264,8 @@ const char *help_topic_name(size_t i)
 
 int show_help_topic(const char *topic)
 {
+    const char *related = topic_of_word(topic);
+    if (related) topic = related;
     size_t len = strlen(topic);
     if (strcasecmp(topic, "todo") == 0 || strcasecmp(topic, "all") == 0) {
         for (size_t i = 0; i < NTEMAS; i++) {

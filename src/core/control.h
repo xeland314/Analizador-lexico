@@ -18,7 +18,7 @@
 double loop_run(const char *text);
 
 /**
- * Ejecuta un archivo línea a línea, como si se tecleara. Con is_sub_eval = 1
+ * Ejecuta un archivo línea a línea, como si se tecleara. Con EVAL_QUIET
  * no se muestran los resultados. Un archivo que se carga a sí mismo (directa
  * o indirectamente) se rechaza.
  * @return 1 si se pudo leer y ejecutar, 0 en otro caso.

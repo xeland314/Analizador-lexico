@@ -474,3 +474,160 @@ test "plot" {
     try expectApprox(5, "plot(pl_c, 0, 1)\n5");
     try expectApprox(5, "for (pl_i in [1, 2]) { plot(sin, 0, pl_i) }\n5");
 }
+
+// --- v3.4 ----------------------------------------------------------------------
+
+test "Una línea con error no tiene efectos" {
+    try expectApprox(7, "7\n1 ++ 2"); // antes mostraba 1 y luego el error
+    try expectApprox(4, "ef_x = 4\nef_x = 1 ++ 2\nef_x");
+    // La última línea vale aunque no acabe en salto de línea.
+    const ctx = try h.run("1\n2 + 2");
+    try expect(h.approxEq(4, ctx.last_result));
+    try expectEqual(@as(c_int, 2), ctx.nlines);
+}
+
+extern fn format_number(out: [*]u8, cap: usize, value: f64) [*:0]u8;
+
+fn expectFormat(expected: []const u8, value: f64) !void {
+    var buf: [352]u8 = undefined;
+    try std.testing.expectEqualStrings(expected, std.mem.span(format_number(&buf, buf.len, value)));
+}
+
+test "Formato de los números y decimales(n)" {
+    try expectFormat("4", 4);
+    try expectFormat("0.333333333333333", 1.0 / 3.0);
+    try expectFormat("0.3", 0.1 + 0.2);
+    try expectFormat("0", -0.0);
+    try expectFormat("2432902008176640000", 2432902008176640000); // 20!
+    try expectFormat("1e+30", 1e30);
+    try expectFormat("inf", std.math.inf(f64));
+    try expectFormat("nan", -std.math.nan(f64));
+
+    _ = try evaluate("decimales(2)");
+    try expectFormat("3.14", std.math.pi);
+    try expectFormat("4.00", 4);
+    // Valores no válidos: mensaje y no cambia nada. En una rama no elegida, tampoco.
+    _ = try evaluate("decimales(-1)\ndecimales(1.5)\ndecimales(99)\ndecimales(0/0)\nif (0) { decimales(5) }");
+    try expectFormat("3.14", std.math.pi);
+    _ = try evaluate("decimales(0)");
+    try expectFormat("3", std.math.pi);
+    _ = try evaluate("decimales()");
+    try expectFormat("3.14159265358979", std.math.pi);
+    // Sin paréntesis sigue siendo un nombre de variable.
+    try expectApprox(3, "decimales = 3\ndecimales");
+}
+
+test "help con palabras reservadas, operadores y funciones" {
+    const words = [_][:0]const u8{ "for", "BIN", "rom", "if", "print", "exit", "pi", "+", "%", "=>", "sin", "nCr", "plot", "help", "for(" };
+    var buf: [64]u8 = undefined;
+    for (words) |w| {
+        try expectEqual(@as(c_int, 1), show_help_topic(w));
+        const ctx = try h.run(try std.fmt.bufPrint(&buf, "help {s}\n", .{w}));
+        try expectEqual(@as(c_int, 0), ctx.errors);
+    }
+    try expectEqual(@as(c_int, 0), show_help_topic(" "));
+    try expectEqual(@as(c_int, 0), show_help_topic("z" ** 60));
+    try expectApprox(2, "if (1) { help for; 2 }");
+    try expectApprox(2, "if (1) { help }\n2");
+    try expectApprox(3, "helper = 3\nhelper");
+}
+
+test "Variables locales en funciones" {
+    _ = try evaluate("lc_g(x) => { lc_t = x * 2; lc_t + 1 }");
+    try expectApprox(11, "lc_g(5)");
+    try expectApprox(0, "lc_t"); // no se ha creado ninguna global
+    // Si la global existe, la asignación la cambia.
+    try expectApprox(10, "lc_t = 1\nlc_g(5)\nlc_t");
+    // Un parámetro con el nombre de una global no la toca.
+    _ = try evaluate("lc_p(lc_v) => { lc_v += 1; lc_v++; lc_v }");
+    try expectApprox(9, "lc_v = 7\nlc_p(1)\nlc_v + 2");
+    // Cada llamada recursiva tiene sus propias variables.
+    _ = try evaluate("lc_r(n) => { lc_m = n; n > 0 ? lc_r(n - 1) : 0; lc_m }");
+    try expectApprox(4, "lc_r(4)");
+    // La función llamada no ve las locales de quien la llama.
+    _ = try evaluate("lc_in(y) => lc_x + y\nlc_out(lc_x) => lc_in(1)");
+    try expectApprox(1, "lc_out(50)");
+    // La variable de un for dentro de una función también es local.
+    _ = try evaluate("lc_s(n) => { lc_a = 0; for (lc_i = 1; lc_i <= n; lc_i++) { lc_a += lc_i }; lc_a }");
+    try expectApprox(55, "lc_s(10)");
+    try expectApprox(0, "lc_i + lc_a");
+    // Y las funciones de orden superior usan el mismo mecanismo.
+    try expectApprox(5050, "sum(lc_s, 100, 100)");
+}
+
+test "Funciones de varias líneas" {
+    _ = try evaluate(
+        \\ml_f(x) => {
+        \\  y = x^2   # una llave suelta { en un comentario #
+        \\
+        \\  if (y > 10) {
+        \\    y
+        \\  } else {
+        \\    0
+        \\  }
+        \\} + 1
+    );
+    try expectApprox(17, "ml_f(4)");
+    try expectApprox(1, "ml_f(1)");
+    // Las llaves pueden no ser lo primero del cuerpo.
+    _ = try evaluate("ml_m(x) => if (x) {\n 5 } else {\n 6 }");
+    try expectApprox(6, "ml_m(0)");
+    // Cuerpos largos (antes se cortaban a 512 bytes).
+    _ = try evaluate("ml_l(x) => {\n" ++ ("x += 1\n" ** 150) ++ "x\n}");
+    try expectApprox(150, "ml_l(0)");
+    // Sin cerrar: error, sin colgarse, y lo siguiente funciona.
+    _ = h.run("ml_x(x) => {\n 1\n") catch {};
+    try expectApprox(5, "5");
+}
+
+test "Presupuesto de llamadas por línea" {
+    // 2^40 llamadas con solo 41 niveles.
+    var buf: [1800]u8 = undefined;
+    var w = std.Io.Writer.fixed(&buf);
+    try w.writeAll("pc0(x) => x + 1\n");
+    for (1..41) |i| try w.print("pc{d}(x) => pc{d}(x) + pc{d}(x)\n", .{ i, i - 1, i - 1 });
+    _ = try h.run(w.buffered());
+    try expect(std.math.isNan(try evaluate("pc40(1)")));
+    // La línea siguiente empieza con el contador a cero.
+    try expectApprox(64, "pc5(1)");
+}
+
+test "Un error en el cuerpo de una función la detiene y da NaN" {
+    _ = try evaluate("ce_t = 0\nce_f(x) => {\n if (x > 100) {\n 1 ++ 2\n ce_t = 5\n }\n x\n}");
+    try expect(std.math.isNan(try evaluate("ce_f(1)")));
+    try expectApprox(0, "ce_t"); // las líneas siguientes al error no se ejecutan
+    try expectApprox(5, "ce_f(1)\n5");
+}
+
+test "Número de argumentos incorrecto" {
+    const bad = [_][]const u8{ "max(1,2,3,4,5,6,7,8,9,10,11)", "floor(1, 2)", "random(5)", "ncr(5)", "sqrt()" };
+    for (bad) |src| try expect(std.math.isNan(try evaluate(src)));
+    try expectApprox(10, "max(1,2,3,4,5,6,7,8,9,10)");
+}
+
+test "ans con cargar, y for con ans" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const dir = try tmp.dir.realpathAlloc(std.testing.allocator, ".");
+    defer std.testing.allocator.free(dir);
+    var buf: [1024]u8 = undefined;
+    try tmp.dir.writeFile(.{ .sub_path = "a.txt", .data = "# comentario #\nans_c = ans + 1\nans * 2" });
+    try expectApprox(14, try std.fmt.bufPrint(&buf, "6\ncargar(\"{s}/a.txt\")\nans", .{dir}));
+    try expectApprox(7, "ans_c");
+    // El for clásico se detiene en la primera asignación fallida.
+    const ctx = try h.run("6\nfor (ans = 0; ans < 9; ans++) { 1 }\nans\n");
+    try expect(h.approxEq(6, ctx.last_result));
+}
+
+test "EOF a mitad de una función o de un for" {
+    const sources = [_][]const u8{ "3\neof_f(x) => {\n 1", "3\nfor (eof_i = 0; eof_i < 2; eof_i++) {\n 1" };
+    for (sources) |src| try expectEqual(@as(c_int, 1), (try h.run(src)).errors);
+    try expectApprox(5, "5");
+}
+
+test "Un negativo que se redondea a cero se muestra sin signo" {
+    _ = try evaluate("decimales(2)");
+    try expectFormat("0.00", -0.001);
+    try expectFormat("-0.01", -0.01);
+    _ = try evaluate("decimales()");
+}

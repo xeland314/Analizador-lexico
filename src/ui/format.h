@@ -1,0 +1,34 @@
+#ifndef FORMAT_H
+#define FORMAT_H
+
+/**
+ * @file format.h
+ * @brief Formato con el que se muestran los números.
+ */
+
+#include <stddef.h>
+
+/** Máximo de decimales que admite decimales(n). */
+#define FORMAT_MAX_DECIMALS 16
+
+/** Cabe cualquier double, también 1e308 con todos los decimales. */
+#define FORMAT_BUFFER 352
+
+/**
+ * Escribe `value` en `out`. Por defecto, los enteros menores que 1e21 salen
+ * completos y el resto con 15 cifras significativas, sin ceros de relleno:
+ * 4, 0.333333333333333, 1e+30. Tras format_set_decimals(n), con n decimales.
+ * @return `out`.
+ */
+char *format_number(char *out, size_t cap, double value);
+
+/**
+ * Fija el número de decimales: un entero de 0 a FORMAT_MAX_DECIMALS.
+ * @return 1 si `n` es válido; 0 (y no cambia nada) si no.
+ */
+int format_set_decimals(double n);
+
+/** Vuelve al formato por defecto. */
+void format_reset_decimals(void);
+
+#endif

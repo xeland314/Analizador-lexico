@@ -1,5 +1,6 @@
 //! Tabla de símbolos (variables) y de funciones de usuario, exportadas a C.
 const std = @import("std");
+const builtin = @import("builtin");
 
 const allocator = std.heap.c_allocator;
 
@@ -20,32 +21,145 @@ fn put(comptime V: type, map: *std.StringHashMap(V), key: []const u8, value: V) 
     return true;
 }
 
-export fn symbol_set(name: [*c]const u8, value: f64) callconv(.c) void {
-    _ = put(f64, &variables, std.mem.span(name), value);
+// --- Ámbitos -----------------------------------------------------------------
+
+const Local = struct { name: []const u8, value: f64 };
+
+/// Variables locales de todas las llamadas activas, una detrás de otra. Cada
+/// ámbito es el tramo final a partir de `start`: con las pocas variables que
+/// tiene una función, recorrerlo es más barato que una tabla por llamada.
+var locals: std.ArrayList(Local) = .empty;
+
+const Scope = struct { start: usize, global: bool };
+var scopes: std.ArrayList(Scope) = .empty;
+/// Ámbitos que no se pudieron abrir por falta de memoria (para cerrar los justos).
+var failed_scopes: usize = 0;
+
+fn pushScope(global: bool) void {
+    if (failed_scopes == 0) {
+        if (scopes.append(allocator, .{ .start = locals.items.len, .global = global })) |_| return else |_| {}
+    }
+    failed_scopes += 1;
+}
+
+export fn symbol_scope_push() callconv(.c) void {
+    pushScope(false);
+}
+
+export fn symbol_scope_push_global() callconv(.c) void {
+    pushScope(true);
+}
+
+export fn symbol_scope_pop() callconv(.c) void {
+    if (failed_scopes > 0) {
+        failed_scopes -= 1;
+        return;
+    }
+    const scope = scopes.pop() orelse return;
+    for (locals.items[scope.start..]) |l| allocator.free(l.name);
+    locals.shrinkRetainingCapacity(scope.start);
+}
+
+/// ¿Estamos dentro de una función (y no en el nivel global)?
+fn inFunction() bool {
+    const scope = scopes.getLastOrNull() orelse return false;
+    return !scope.global;
+}
+
+fn currentLocals() []Local {
+    const scope = scopes.getLastOrNull() orelse return &.{};
+    return locals.items[scope.start..];
+}
+
+fn findLocal(name: []const u8) ?*Local {
+    for (currentLocals()) |*l| {
+        if (std.mem.eql(u8, l.name, name)) return l;
+    }
+    return null;
+}
+
+fn setLocal(name: []const u8, value: f64) void {
+    if (findLocal(name)) |l| {
+        l.value = value;
+        return;
+    }
+    const owned = allocator.dupe(u8, name) catch return;
+    locals.append(allocator, .{ .name = owned, .value = value }) catch allocator.free(owned);
+}
+
+// --- Variables ---------------------------------------------------------------
+
+/// Último resultado mostrado. No está en la tabla: es de solo lectura.
+var ans: f64 = 0;
+
+fn isAns(name: []const u8) bool {
+    return std.mem.eql(u8, name, "ans");
+}
+
+export fn symbol_set_ans(value: f64) callconv(.c) void {
+    ans = value;
+}
+
+export fn symbol_set(name: [*c]const u8, value: f64) callconv(.c) c_int {
+    const key = std.mem.span(name);
+    if (findLocal(key)) |l| {
+        l.value = value;
+    } else if (isAns(key)) {
+        return 0;
+    } else if (inFunction() and !variables.contains(key)) {
+        setLocal(key, value);
+    } else {
+        _ = put(f64, &variables, key, value);
+    }
+    return 1;
+}
+
+export fn symbol_set_local(name: [*c]const u8, value: f64) callconv(.c) void {
+    setLocal(std.mem.span(name), value);
 }
 
 export fn symbol_get(name: [*c]const u8) callconv(.c) f64 {
-    return variables.get(std.mem.span(name)) orelse 0.0;
+    const key = std.mem.span(name);
+    if (findLocal(key)) |l| return l.value;
+    if (isAns(key)) return ans;
+    return variables.get(key) orelse 0.0;
 }
 
 export fn symbol_exists(name: [*c]const u8) callconv(.c) c_int {
-    return @intFromBool(variables.contains(std.mem.span(name)));
+    const key = std.mem.span(name);
+    return @intFromBool(findLocal(key) != null or isAns(key) or variables.contains(key));
 }
 
+/// Elimina una variable global.
 export fn symbol_remove(name: [*c]const u8) callconv(.c) void {
     if (variables.fetchRemove(std.mem.span(name))) |kv| allocator.free(kv.key);
 }
 
+/// Semilla del generador de random() (math_builtins.c).
+export fn system_entropy() callconv(.c) u64 {
+    if (builtin.os.tag == .wasi) {
+        // Directo a WASI: std.crypto arrastra importaciones que la página no ofrece.
+        var bytes: [8]u8 = undefined;
+        _ = std.os.wasi.random_get(&bytes, bytes.len);
+        return @bitCast(bytes);
+    }
+    return std.crypto.random.int(u64);
+}
+
 extern fn printf(format: [*:0]const u8, ...) c_int;
+extern fn format_number(out: [*]u8, cap: usize, value: f64) [*:0]u8;
+
+fn printVariable(name: []const u8, value: f64, note: [*:0]const u8) void {
+    var buf: [352]u8 = undefined; // FORMAT_BUFFER de ui/format.h
+    _ = printf("%.*s = %s%s\n", @as(c_int, @intCast(name.len)), name.ptr, format_number(&buf, buf.len, value), note);
+}
 
 /// Usa printf de C para compartir el mismo stdout (y su orden) que el resto del programa.
 export fn symbol_print_table() callconv(.c) void {
     _ = printf("\n--- Tabla de Símbolos ---\n");
+    for (currentLocals()) |l| printVariable(l.name, l.value, " (local)");
     var it = variables.iterator();
-    while (it.next()) |entry| {
-        const name = entry.key_ptr.*;
-        _ = printf("%.*s = %.4f\n", @as(c_int, @intCast(name.len)), name.ptr, entry.value_ptr.*);
-    }
+    while (it.next()) |entry| printVariable(entry.key_ptr.*, entry.value_ptr.*, "");
 }
 
 /// Guarda la definición como "param1,param2|cuerpo" (terminada en NUL).

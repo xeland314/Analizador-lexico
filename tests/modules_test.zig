@@ -435,3 +435,115 @@ test "Tabla de funciones" {
     function_define("__t_fn", "x", "x*2"); // redefinir reemplaza
     try expectEqualStrings("x|x*2", std.mem.span(function_get("__t_fn").?));
 }
+
+extern fn builtin_exists(name: [*:0]const u8) c_int;
+
+const nan = std.math.nan(f64);
+
+fn esNan(x: ?f64) bool {
+    return x != null and std.math.isNan(x.?);
+}
+
+test "builtins: floor, ceil, trunc, round" {
+    try expectEqual(@as(f64, -3), builtin("floor", &.{-2.5}).?);
+    try expectEqual(@as(f64, -2), builtin("ceil", &.{-2.5}).?);
+    try expectEqual(@as(f64, -2), builtin("trunc", &.{-2.9}).?);
+    try expectEqual(@as(f64, 3), builtin("round", &.{2.5}).?);
+    try expectEqual(@as(f64, -3), builtin("REDONDEAR", &.{-2.5}).?);
+}
+
+test "builtins: round con decimales" {
+    try expect(approxEq(3.14, builtin("round", &.{ 3.14159, 2 }).?));
+    try expect(approxEq(1200, builtin("round", &.{ 1234, -2 }).?));
+    try expectEqual(@as(f64, 0), builtin("round", &.{ 1234, -400 }).?);
+    try expectEqual(@as(f64, 1e300), builtin("round", &.{ 1e300, 10 }).?); // 10^n no desborda
+    try expectEqual(@as(f64, 1.5), builtin("round", &.{ 1.5, 400 }).?);
+    try expect(esNan(builtin("round", &.{ 1.5, 0.5 })));
+    try expect(esNan(builtin("round", &.{ 1.5, nan })));
+    try expect(std.math.isInf(builtin("round", &.{ std.math.inf(f64), 2 }).?));
+}
+
+test "builtins: min y max" {
+    try expectEqual(@as(f64, -2), builtin("min", &.{ 3, -2, 7 }).?);
+    try expectEqual(@as(f64, 7), builtin("max", &.{ 3, -2, 7 }).?);
+    try expectEqual(@as(f64, 5), builtin("max", &.{5}).?);
+    try expect(esNan(builtin("min", &.{ 1, nan, 2 })));
+    try expect(esNan(builtin("max", &.{ nan, 1 })));
+    try expectEqual(@as(?f64, null), builtin("min", &.{}));
+}
+
+test "builtins: gcd y lcm" {
+    try expectEqual(@as(f64, 6), builtin("gcd", &.{ 12, 18 }).?);
+    try expectEqual(@as(f64, 4), builtin("mcd", &.{ 12, -8, 20 }).?);
+    try expectEqual(@as(f64, 0), builtin("gcd", &.{ 0, 0 }).?);
+    try expectEqual(@as(f64, 5), builtin("gcd", &.{ 0, 5 }).?);
+    try expectEqual(@as(f64, 7), builtin("gcd", &.{-7}).?);
+    try expectEqual(@as(f64, 36), builtin("lcm", &.{ 12, 18 }).?);
+    try expectEqual(@as(f64, 60), builtin("mcm", &.{ 3, -4, 5 }).?);
+    try expectEqual(@as(f64, 0), builtin("lcm", &.{ 0, 5 }).?);
+    try expectEqual(@as(f64, 0), builtin("lcm", &.{ 5, 0, 7 }).?);
+    try expect(esNan(builtin("gcd", &.{ 1.5, 3 })));
+    try expect(esNan(builtin("gcd", &.{ std.math.inf(f64), 3 })));
+    try expect(esNan(builtin("gcd", &.{ nan, 3 })));
+    try expect(esNan(builtin("gcd", &.{ 9007199254740992.0, 2 })));
+    try expectEqual(@as(f64, 9007199254740991.0), builtin("gcd", &.{ 9007199254740991.0, 9007199254740991.0 }).?);
+    try expect(esNan(builtin("lcm", &.{ 1.5, 2 })));
+    try expect(esNan(builtin("lcm", &.{ 9007199254740881.0, 9007199254740847.0 }))); // supera 2^53 - 1
+    try expect(esNan(builtin("lcm", &.{ 0, 1e300 })));
+}
+
+test "builtins: ncr y npr" {
+    try expectEqual(@as(f64, 2598960), builtin("ncr", &.{ 52, 5 }).?);
+    try expectEqual(@as(f64, 126410606437752), builtin("ncr", &.{ 50, 25 }).?);
+    try expectEqual(@as(f64, 1), builtin("ncr", &.{ 7, 0 }).?);
+    try expectEqual(@as(f64, 1), builtin("ncr", &.{ 7, 7 }).?);
+    try expectEqual(@as(f64, 0), builtin("ncr", &.{ 3, 5 }).?);
+    try expectEqual(@as(f64, 120), builtin("npr", &.{ 5, 5 }).?);
+    try expectEqual(@as(f64, 60), builtin("npr", &.{ 5, 3 }).?);
+    try expectEqual(@as(f64, 1), builtin("npr", &.{ 5, 0 }).?);
+    try expectEqual(@as(f64, 0), builtin("npr", &.{ 3, 5 }).?);
+    try expect(approxEq(1.0089134454556419e29, builtin("ncr", &.{ 100, 50 }).? / 1.0));
+    // El resultado cabe aunque el producto intermedio desborde.
+    try expect(std.math.isFinite(builtin("ncr", &.{ 1029, 514 }).?));
+    try expect(esNan(builtin("ncr", &.{ -1, 2 })));
+    try expect(esNan(builtin("ncr", &.{ 5, 1.5 })));
+    try expect(esNan(builtin("npr", &.{ 5, -1 })));
+    try expect(esNan(builtin("npr", &.{ 2.5, 1 })));
+    try expect(esNan(builtin("ncr", &.{ nan, 1 })));
+    // Deben terminar al momento (cortan al llegar a infinito).
+    try expect(std.math.isInf(builtin("npr", &.{ 1e15, 1e14 }).?));
+    try expect(std.math.isInf(builtin("ncr", &.{ 1e15, 5e14 }).?));
+    try expect(std.math.isInf(builtin("ncr", &.{ 2000, 1000 }).?));
+}
+
+test "builtins: random" {
+    var i: usize = 0;
+    var distintos = false;
+    var prev: f64 = -1;
+    while (i < 1000) : (i += 1) {
+        const u = builtin("random", &.{}).?;
+        try expect(u >= 0 and u < 1);
+        if (u != prev and prev >= 0) distintos = true;
+        prev = u;
+        const v = builtin("aleatorio", &.{ -5, 5 }).?;
+        try expect(v >= -5 and v < 5);
+    }
+    try expect(distintos);
+    try expectEqual(@as(f64, 2), builtin("random", &.{ 2, 2 }).?);
+    const grande = builtin("random", &.{ -1.7e308, 1.7e308 }).?;
+    try expect(std.math.isFinite(grande));
+    try expect(esNan(builtin("random", &.{ 0, std.math.inf(f64) })));
+    try expectEqual(@as(?f64, null), builtin("random", &.{1}));
+}
+
+test "builtins: builtin_exists" {
+    try expectEqual(@as(c_int, 1), builtin_exists("sin"));
+    try expectEqual(@as(c_int, 1), builtin_exists("RANDOM"));
+    try expectEqual(@as(c_int, 1), builtin_exists("mcm"));
+    try expectEqual(@as(c_int, 1), builtin_exists("round"));
+    try expectEqual(@as(c_int, 0), builtin_exists("noexiste"));
+    try expectEqual(@as(c_int, 0), builtin_exists(""));
+    try expectEqual(@as(c_int, 0), builtin_exists("si"));
+    // Una función de una variable sigue reconocible con un argumento.
+    try expect(builtin("sin", &.{0}) != null);
+}

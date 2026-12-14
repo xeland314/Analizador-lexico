@@ -10,7 +10,7 @@
 
 /**
  * Registra una función a partir de la definición completa que reconoce el
- * lexer, p. ej. "f(a, b) => {a*b}".
+ * lexer, p. ej. "f(a, b) => {a*b}". El cuerpo puede ocupar varias líneas.
  */
 void function_define_from_text(const char *text);
 
@@ -20,10 +20,19 @@ void function_define_from_text(const char *text);
  */
 double function_call(const char *name, const ArgList *args);
 
+/** Pone a cero el contador de llamadas; al terminar cada línea tecleada. */
+void function_budget_reset(void);
+
+/**
+ * Asigna una variable (ver symbol_set) y avisa si es de solo lectura.
+ * @return 1 si se asignó.
+ */
+int variable_set(const char *name, double value);
+
 /**
  * Analiza y ejecuta `source` (una o varias líneas) con un yyparse anidado,
- * como si se hubiera tecleado. Con is_sub_eval = 1 no se muestran los
- * resultados. Suma a *errors (si no es NULL) los errores de sintaxis.
+ * como si se hubiera tecleado. `is_sub_eval` es un valor EVAL_* (ver
+ * context.h). Suma a *errors (si no es NULL) las líneas con errores.
  * @return el último valor calculado.
  */
 double source_eval(const char *source, int is_sub_eval, int *errors);

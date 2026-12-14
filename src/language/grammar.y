@@ -50,12 +50,16 @@
     #include "math/builtins/math_builtins.h"
     #include "math/base_conversion/base_conv.h"
     #include "ui/colors.h"
+    #include "ui/format.h"
     #include "ui/help.h"
 
     int yylex(YYSTYPE *lval);
     void yyerror(ParserContext *ctx, const char *msg);
 
+    static void   end_line(ParserContext *ctx);
     static void   show_result(ParserContext *ctx, double value);
+    static void   set_decimals(double n);
+    static void   run_file(ParserContext *ctx, const char *path);
     static void   print_value(ParserContext *ctx, double value);
     static double assign(ParserContext *ctx, char *name, int op, double value);
     static double increment(ParserContext *ctx, char *name, int delta, int postfix);
@@ -64,6 +68,10 @@
 %define api.pure full
 %define api.token.prefix {TK_}
 %define parse.error verbose
+/* LAC: comprueba que el siguiente token encaja ANTES de las reducciones por
+   defecto. Sin esto, "x = 1 ++ 2" asignaría x (o "1 ++ 2" mostraría 1) y solo
+   después daría el error. */
+%define parse.lac full
 %parse-param { ParserContext *ctx }
 %expect 0
 
@@ -85,6 +93,8 @@
 %token ELSE      "else"
 %token ERROR     "símbolo no válido"
 %token DEGREES   "grados (º)"
+%token DECIMALS  "decimales"
+%token <id>   HELP_TOPIC "tema de ayuda"
 %token <real> NUM       "número"
 %token <id>   ID        "identificador"
 %token <id>   FUNCDEF   "definición de función"
@@ -124,22 +134,34 @@
 
 %%
 
+Input
+    :   Program
+    |   Program LineBody    { end_line(ctx); } /* última línea sin '\n' */
+    ;
+
 Program
     :   %empty
     |   Program Line
     ;
 
 Line
-    :   LineBody '\n'   { ctx->nlines++; }
+    :   '\n'            { end_line(ctx); }
+    |   LineBody '\n'   { end_line(ctx); }
     /* Un error dentro de una rama no elegida (if/?:) descarta la regla que
        debía restar su ctx->skip: al recuperarse, ya no queda ninguna abierta. */
-    |   error '\n'      { ctx->nlines++; ctx->errors++; ctx->skip = 0; yyerrok; }
+    |   error '\n'      {
+            end_line(ctx);
+            ctx->errors++;
+            ctx->skip = 0;
+            yyerrok;
+            /* El resto de un cuerpo a medias no es código suelto que ejecutar. */
+            if (ctx->is_sub_eval == EVAL_BODY) YYABORT;
+        }
     |   EXIT            { YYACCEPT; }
     ;
 
 LineBody
-    :   %empty
-    |   Assignment      { ctx->last_result = $1; }
+    :   Assignment      { ctx->last_result = $1; }
     |   Expr            { show_result(ctx, $1); }
     |   Command
     ;
@@ -151,13 +173,15 @@ LineBody
 Command
     :   TABLE                   { $$ = 0; if (!ctx->skip) symbol_print_table(); }
     |   HELP                    { $$ = 0; if (!ctx->skip) show_help(); }
-    |   HELP ID                 { $$ = 0; if (!ctx->skip) show_help_topic($2); free($2); }
+    |   HELP_TOPIC              { $$ = 0; if (!ctx->skip) show_help_topic($1); free($1); }
+    |   DECIMALS ')'            { $$ = 0; if (!ctx->skip) format_reset_decimals(); }
+    |   DECIMALS Expr ')'       { $$ = 0; if (!ctx->skip) set_decimals($2); }
     |   PRINTLINE '(' ')'       { $$ = 0; if (!ctx->skip) print_separator(); }
     |   PRINT '(' Expr ')'      { $$ = $3; if (!ctx->skip) print_value(ctx, $3); }
     |   CONV '(' Expr ')'       { $$ = 0; if (!ctx->skip) print_conversion($1, $3); }
     |   FUNCDEF                 { $$ = 0; if (!ctx->skip) function_define_from_text($1); free($1); }
     |   FOR                     { $$ = ctx->skip ? 0 : loop_run($1); free($1); }
-    |   LOAD                    { $$ = 0; if (!ctx->skip) load_file($1, ctx->is_sub_eval); free($1); }
+    |   LOAD                    { $$ = 0; if (!ctx->skip) run_file(ctx, $1); free($1); }
     |   PLOT Args ')'           { $$ = 0; if (!ctx->skip) plot_function($1, &$2); free($1); }
     ;
 
@@ -169,6 +193,11 @@ Expr
     :   NUM
     |   ID                      { $$ = symbol_get($1); free($1); }
     |   ID '(' Args ')'         { $$ = ctx->skip ? 0 : function_call($1, &$3); free($1); }
+    |   ID '(' ')'              {
+            ArgList none = { .count = 0 };
+            $$ = ctx->skip ? 0 : function_call($1, &none);
+            free($1);
+        }
     |   HOF Args ')'            { $$ = ctx->skip ? 0 : higher_order_call($1, &$2); free($1); }
     |   ID INCDEC               { $$ = increment(ctx, $1, $2, 1); }
     |   INCDEC ID               { $$ = increment(ctx, $2, $1, 0); }
@@ -217,7 +246,8 @@ Args
     :   Expr                    { $$.vals[0] = $1; $$.count = 1; }
     |   Args ',' Expr           {
             $$ = $1;
-            if ($$.count < MAX_ARGS) $$.vals[$$.count++] = $3;
+            if ($$.count < MAX_ARGS) $$.vals[$$.count] = $3;
+            if ($$.count <= MAX_ARGS) $$.count++;
         }
     ;
 
@@ -329,25 +359,50 @@ void yyerror(ParserContext *ctx, const char *msg)
     }
 }
 
+/* Los resultados de una función o de un bucle no cuentan como ans. */
+static void end_line(ParserContext *ctx)
+{
+    ctx->nlines++;
+    if (ctx->is_sub_eval) return;
+    symbol_set_ans(ctx->last_result);
+    function_budget_reset();
+}
+
+static void run_file(ParserContext *ctx, const char *path)
+{
+    load_file(path, ctx->is_sub_eval ? EVAL_QUIET : EVAL_SESSION);
+    /* El último resultado del archivo pasa a ser el de la sesión. */
+    if (!ctx->is_sub_eval) ctx->last_result = symbol_get("ans");
+}
+
+static void set_decimals(double n)
+{
+    if (!format_set_decimals(n))
+        fprintf(stderr, "%sdecimales: se esperaba un entero de 0 a %d%s\n", PROJO, FORMAT_MAX_DECIMALS, NORMAL);
+}
+
 static void show_result(ParserContext *ctx, double value)
 {
-    ctx->last_result = value;
-    if (!ctx->is_sub_eval)
-        printf("%s\t>>\t%s%.16f%s\n", NAMARILLO, CAZUL, value, NORMAL);
+    if (ctx->is_sub_eval) ctx->last_result = value;
+    else                  print_value(ctx, value);
 }
 
 /* print() muestra el valor siempre, también dentro de funciones y bucles. */
 static void print_value(ParserContext *ctx, double value)
 {
+    char text[FORMAT_BUFFER];
     ctx->last_result = value;
-    printf("%s\t>>\t%s%.16f%s\n", NAMARILLO, CAZUL, value, NORMAL);
+    printf("%s\t>>\t%s%s%s\n", NAMARILLO, CAZUL, format_number(text, sizeof text, value), NORMAL);
 }
 
 /* op es '=' para la asignación simple o el operador de +=, -=, *=, /=. */
 static double assign(ParserContext *ctx, char *name, int op, double value)
 {
     if (op != '=') value = apply_operator(op, symbol_get(name), value);
-    if (!ctx->skip) symbol_set(name, value);
+    if (!ctx->skip && !variable_set(name, value)) {
+        value = symbol_get(name);
+        ctx->errors++;
+    }
     free(name);
     return value;
 }
@@ -355,8 +410,11 @@ static double assign(ParserContext *ctx, char *name, int op, double value)
 /* x++ / x-- devuelven el valor previo; ++x / --x el nuevo. */
 static double increment(ParserContext *ctx, char *name, int delta, int postfix)
 {
-    double old = symbol_get(name);
-    if (!ctx->skip) symbol_set(name, old + delta);
+    double old = symbol_get(name), value = old + delta;
+    if (!ctx->skip && !variable_set(name, value)) {
+        value = old;
+        ctx->errors++;
+    }
     free(name);
-    return postfix ? old : old + delta;
+    return postfix ? old : value;
 }

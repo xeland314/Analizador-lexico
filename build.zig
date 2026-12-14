@@ -9,6 +9,7 @@ const c_sources = [_][]const u8{
     "math/builtins/math_builtins.c",
     "math/base_conversion/base_conv.c",
     "math/romans/romans.c",
+    "ui/format.c",
     "ui/help.c",
 };
 
@@ -39,8 +40,15 @@ fn addCalculator(b: *std.Build, step: *std.Build.Step.Compile, gen: Generated, s
     step.addIncludePath(b.path("src"));
     step.addIncludePath(gen.header.dirname());
     step.addCSourceFile(.{ .file = gen.parser, .flags = &c_flags });
-    // El código generado por flex no es nuestro: sin advertencias.
-    step.addCSourceFile(.{ .file = gen.lexer, .flags = &.{ "-std=c99", "-Wno-everything" } });
+    // El código generado por flex no es nuestro: sin advertencias, salvo las
+    // funciones sin declarar. Con -std=c99, strdup y fileno solo se declaran si
+    // se pide POSIX; sin declarar, strdup "devuelve int" y trunca el puntero.
+    step.addCSourceFile(.{ .file = gen.lexer, .flags = &.{
+        "-std=c99",
+        "-D_POSIX_C_SOURCE=200809L",
+        "-Wno-everything",
+        "-Werror=implicit-function-declaration",
+    } });
     step.addCSourceFiles(.{ .root = b.path("src"), .files = &c_sources, .flags = &c_flags });
     step.addObject(symbols);
     step.linkLibC();
@@ -102,5 +110,8 @@ pub fn build(b: *std.Build) void {
     // Los tests importan el editor como módulo: así prueban Editor/History y
     // a la vez aportan line_editor_read, que necesita el lexer.
     tests.root_module.addImport("line_editor", editor_mod);
-    b.step("test", "Ejecuta los tests").dependOn(&b.addRunArtifact(tests).step);
+    const run_tests = b.addRunArtifact(tests);
+    // El límite real (10^7) tarda cerca de un minuto en Debug.
+    run_tests.setEnvironmentVariable("CALC_MAX_CALLS", "200000");
+    b.step("test", "Ejecuta los tests").dependOn(&run_tests.step);
 }
