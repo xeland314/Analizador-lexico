@@ -74,6 +74,26 @@ jobs:
             out/aarch64-linux-musl/bin/calculadora
           retention-days: 1
 
+  demostraciones:
+    name: Comprobar las demostraciones (Lean)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Instala la versión de formal/lean-toolchain y ejecuta lake build.
+      - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: formal
+          use-mathlib-cache: false
+
+      # Una demostración a medias (sorry) compila con un aviso: aquí falla.
+      - name: Axiomas usados
+        working-directory: formal
+        run: |
+          lake env lean Calculadora/Audit.lean | tee axiomas.txt
+          grep -q "depends on axioms" axiomas.txt
+          ! grep -E "sorryAx|ofReduceBool|trustCompiler" axiomas.txt
+
   # Los binarios compilados en Linux se ejecutan en el sistema al que van.
   ejecutar:
     name: Ejecutar (${{ matrix.target }})
