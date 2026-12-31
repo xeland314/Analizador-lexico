@@ -191,7 +191,7 @@ fn roman(num: f64, buf: []u8) ?[]const u8 {
 
 test "roman: romano clásico, sin rayas" {
     var buf: [1024]u8 = undefined;
-    try expectEqualStrings("N", roman(0, &buf).?);
+    try expectEqualStrings("NULLA", roman(0, &buf).?);
     try expectEqualStrings("I", roman(1, &buf).?);
     try expectEqualStrings("IV", roman(4, &buf).?);
     try expectEqualStrings("IX", roman(9, &buf).?);
@@ -201,7 +201,7 @@ test "roman: romano clásico, sin rayas" {
     try expectEqualStrings("MMMCMXCIX", roman(3999, &buf).?);
     try expectEqualStrings("XIV", roman(14.9, &buf).?); // solo la parte entera
     try expectEqualStrings("-XIV", roman(-14, &buf).?);
-    try expectEqualStrings("N", roman(-0.7, &buf).?);
+    try expectEqualStrings("NULLA", roman(-0.7, &buf).?);
 }
 
 test "roman: miles con una raya encima" {

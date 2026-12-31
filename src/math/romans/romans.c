@@ -34,7 +34,7 @@ int roman_format_lines(double num, RomanLines *out)
 
     uint64_t n = (uint64_t)fabs(entero);
     if (n == 0) {
-        strcpy(out->letters, "N"); /* nulla */
+        strcpy(out->letters, "NULLA"); /* "N" sola es 5000 en r"..." */
         return 0;
     }
 

@@ -214,6 +214,25 @@ theorem literal_unico {ds : List Nat} (h : Admisible ds) :
       and_true]
     omega
 
+/-- Lo que entrega el lexer para `r"..."`: el patrón `NULLA` vale 0; el resto, `roman_to_u64`. -/
+def valorTexto (s : List Char) : Nat :=
+  if s.map Char.toUpper = ['N', 'U', 'L', 'L', 'A'] then 0 else romanoAU64 (s ++ ['"'])
+
+theorem patron_letras : ∀ p ∈ posiciones, ∀ d < 10, 'A' ∉ (patron p.1 p.2.1 p.2.2 d).map Char.toUpper := by
+  decide +kernel
+
+/-- `NULLA` no choca con ningún literal admisible: la `A` no es un símbolo. -/
+theorem nulla_no_choca {ds : List Nat} (h : Admisible ds) :
+    (literal ds).map Char.toUpper ≠ ['N', 'U', 'L', 'L', 'A'] := by
+  intro e
+  have ha : 'A' ∈ (literal ds).map Char.toUpper := by rw [e]; decide
+  obtain ⟨c, hc, hA⟩ := List.mem_map.mp ha
+  obtain ⟨l, hl, hcl⟩ := List.mem_flatten.mp hc
+  rw [← List.map_uncurry_zip_eq_zipWith] at hl
+  obtain ⟨⟨p, d⟩, hpd, rfl⟩ := List.mem_map.mp hl
+  have hz := List.of_mem_zip hpd
+  exact patron_letras p hz.1 d (h.2.1 d hz.2) (List.mem_map.mpr ⟨c, hcl, hA⟩)
+
 /-! ## El escritor: `roman_format_lines` -/
 
 def tabla : List (Nat × List Char) :=
@@ -274,7 +293,7 @@ theorem grupo_length (n : Nat) (h : n < 4000) :
 def grupos (n : Nat) : List Nat := if n < 4000 then [n] else Bases.digitos 1000 n
 
 /-- La línea de letras (sin signo). -/
-def letras (n : Nat) : List Char := if n = 0 then ['N'] else ((grupos n).map grupo).flatten
+def letras (n : Nat) : List Char := if n = 0 then ['N', 'U', 'L', 'L', 'A'] else ((grupos n).map grupo).flatten
 
 /-- Largo de cada línea de rayas, de arriba abajo: `ancho[k]` para `k = niveles … 1`. -/
 def anchos (w : Nat) : List (List Char) → List Nat
@@ -456,9 +475,15 @@ theorem clasico_ida_y_vuelta :
     rfl
   exact ⟨by simp [rayas, grupos, h, anchos], e, by rw [e]; exact literal_ida_y_vuelta (by omega)⟩
 
-/-- El 0 es la excepción: se imprime `N`, y `r"N"` es 5000 en el alfabeto extendido. -/
-theorem nulla_no_vuelve : letras 0 = ['N'] ∧ romanoAU64 (letras 0 ++ ['"']) = 5000 := by
-  decide +kernel
+/-- También el 0, que se imprime `NULLA`: de 0 a 3999 lo impreso se teclea tal cual. -/
+theorem texto_ida_y_vuelta (n : Nat) (h : n < 4000) : valorTexto (letras n) = n := by
+  rcases Nat.eq_zero_or_pos n with rfl | h0
+  · decide +kernel
+  · obtain ⟨_, e, v⟩ := clasico_ida_y_vuelta n h h0
+    rw [valorTexto, ite_eq_right (by rw [e]; exact nulla_no_choca (cifrasDe_admisible (by omega))), v]
+
+/-- Por eso no se imprime solo `N`: en el alfabeto extendido es 5000. -/
+theorem n_sola_es_5000 : valorTexto ['N'] = 5000 := by decide +kernel
 
 /-- Sin las rayas, las letras solas son ambiguas. -/
 theorem las_rayas_importan : letras 4000 = letras 4 ∧ rayas 4000 ≠ rayas 4 := by

@@ -151,10 +151,12 @@ def fraccion (b m : Nat) : Nat → Nat → List Nat
   | 0, _ => []
   | i + 1, r => if r = 0 then [] else r * b / m :: fraccion b m i (r * b % m)
 
-/-- `print_in_base` (sin el signo) para `w + r/m`; 16 es `FRACTION_DIGITS`. -/
-def imprimir (b w r m : Nat) : List Char :=
+/-- `print_in_base` (sin el signo) para `w + r/m`, con `i` cifras tras el punto como mucho. `i`
+es `FRACTION_DIGITS` (16) salvo en las bases 2, 4, 8 y 16, donde no hay límite: ahí basta con
+que `i` sea grande, porque el bucle se detiene solo (`bucle_termina`). -/
+def imprimir (i b w r m : Nat) : List Char :=
   (digitos b w).map digitoChar ++
-    if r = 0 then [] else '.' :: (fraccion b m 16 r).map digitoChar
+    if r = 0 then [] else '.' :: (fraccion b m i r).map digitoChar
 
 theorem leer_digitos {b : Nat} (hb : b ≤ 16) (s : List Char) :
     ∀ (ds : List Nat) (v k : Nat) (f : Bool), (∀ d ∈ ds, d < b) →
@@ -210,16 +212,16 @@ theorem fraccion_valor {b m : Nat} (hm : 0 < m) :
       rw [h2, e, Nat.pow_succ, Nat.mul_assoc, Nat.mul_comm b]
 
 /-- Ida y vuelta completa. Al leer lo impreso se obtiene `num / b^k`, que es el número original
-salvo un resto `r'/(m·b^k)`: cero, o menor que una unidad de la cifra 16. -/
-theorem ida_y_vuelta {b w r m : Nat} (hb : 2 ≤ b) (hb' : b ≤ 16) (hr : r < m) :
-    ∃ num k r', leer b (imprimir b w r m ++ ['"']) 0 0 false = some (num, k) ∧
-      num * m + r' = (w * m + r) * b ^ k ∧ r' < m ∧ k ≤ 16 ∧ (r' = 0 ∨ k = 16) := by
+salvo un resto `r'/(m·b^k)`: cero, o menor que una unidad de la cifra `i`. -/
+theorem ida_y_vuelta {i b w r m : Nat} (hb : 2 ≤ b) (hb' : b ≤ 16) (hr : r < m) :
+    ∃ num k r', leer b (imprimir i b w r m ++ ['"']) 0 0 false = some (num, k) ∧
+      num * m + r' = (w * m + r) * b ^ k ∧ r' < m ∧ k ≤ i ∧ (r' = 0 ∨ k = i) := by
   have hw : (digitos b w).foldl (fun v d => v * b + d) 0 = w := valor_digitos b w
   by_cases h0 : r = 0
   · refine ⟨w, 0, 0, ?_, by simp [h0], by omega, by omega, .inl rfl⟩
     rw [imprimir, ite_eq_left h0, List.append_nil, leer_digitos hb' _ _ _ _ _ (digitos_lt hb w), hw]
     simp [leer]
-  · obtain ⟨r', h1, h2, h3⟩ := fraccion_valor (b := b) (by omega) 16 r w hr
+  · obtain ⟨r', h1, h2, h3⟩ := fraccion_valor (b := b) (by omega) i r w hr
     have hlen : ∀ i r, (fraccion b m i r).length ≤ i := by
       intro i
       induction i with
@@ -228,27 +230,50 @@ theorem ida_y_vuelta {b w r m : Nat} (hb : 2 ≤ b) (hb' : b ≤ 16) (hr : r < m
         intro r; rw [fraccion]; split
         · simp
         · simpa using ih _
-    refine ⟨_, _, r', ?_, h2, h1, hlen 16 r, h3⟩
+    refine ⟨_, _, r', ?_, h2, h1, hlen i r, h3⟩
     rw [imprimir, ite_eq_right h0, List.append_assoc, leer_digitos hb' _ _ _ _ _ (digitos_lt hb w), hw]
     have hp : ('.' : Char) ≠ '"' := by decide
     simp only [List.cons_append, leer, hp, ite_false, ite_true]
-    rw [leer_digitos hb' _ _ _ _ _ (fraccion_lt (by omega) (by omega) 16 r hr)]
+    rw [leer_digitos hb' _ _ _ _ _ (fraccion_lt (by omega) (by omega) i r hr)]
     simp [leer]
 
 /-- Los enteros vuelven exactos en todas las bases. -/
-theorem entero_exacto {b : Nat} (hb : 2 ≤ b) (hb' : b ≤ 16) (w : Nat) :
-    leer b (imprimir b w 0 1 ++ ['"']) 0 0 false = some (w, 0) := by
+theorem entero_exacto {b : Nat} (hb : 2 ≤ b) (hb' : b ≤ 16) (i w : Nat) :
+    leer b (imprimir i b w 0 1 ++ ['"']) 0 0 false = some (w, 0) := by
   rw [imprimir, ite_eq_left rfl, List.append_nil, leer_digitos hb' _ _ _ _ _ (digitos_lt hb w)]
   have hw : (digitos b w).foldl (fun v d => v * b + d) 0 = w := valor_digitos b w
   simp [leer, hw]
 
-/-- Con parte fraccionaria la vuelta es exacta si el denominador divide a `b^16`: hasta 16
-bits de fracción en binario, hasta 64 en hexadecimal. -/
-theorem fraccion_exacta {b w r m : Nat} (hb : 2 ≤ b) (hb' : b ≤ 16) (hr : r < m)
-    (hm : m ∣ b ^ 16) :
-    ∃ num k, leer b (imprimir b w r m ++ ['"']) 0 0 false = some (num, k) ∧
+/-- El bucle termina: si `m` divide a `r * b^j`, tras `j` cifras no queda resto y permitir más
+no cambia lo que se escribe. -/
+theorem bucle_termina {b m : Nat} (hm : 0 < m) :
+    ∀ j i r, r < m → m ∣ r * b ^ j → j ≤ i → fraccion b m i r = fraccion b m j r := by
+  intro j
+  induction j with
+  | zero =>
+    intro i r hr hd _
+    have : r = 0 := Nat.eq_zero_of_dvd_of_lt (by simpa using hd) hr
+    subst this
+    cases i <;> simp [fraccion]
+  | succ j ih =>
+    intro i r hr hd hi
+    obtain ⟨i, rfl⟩ : ∃ i', i = i' + 1 := ⟨i - 1, by omega⟩
+    rw [fraccion, fraccion]
+    split
+    · rfl
+    · rw [ih i _ (Nat.mod_lt _ hm) ?_ (by omega)]
+      have e : r * b ^ (j + 1) = m * (r * b / m * b ^ j) + r * b % m * b ^ j := by
+        rw [← Nat.mul_assoc, ← Nat.add_mul, Nat.div_add_mod, Nat.pow_succ, Nat.mul_comm (b ^ j),
+          Nat.mul_assoc]
+      rw [e] at hd
+      exact (Nat.dvd_add_right (Nat.dvd_mul_right _ _)).mp hd
+
+/-- La vuelta es exacta si el denominador divide a `b^i`. -/
+theorem fraccion_exacta {i b w r m : Nat} (hb : 2 ≤ b) (hb' : b ≤ 16) (hr : r < m)
+    (hm : m ∣ b ^ i) :
+    ∃ num k, leer b (imprimir i b w r m ++ ['"']) 0 0 false = some (num, k) ∧
       num * m = (w * m + r) * b ^ k := by
-  obtain ⟨num, k, r', h1, h2, h3, _, h5⟩ := ida_y_vuelta (w := w) hb hb' hr
+  obtain ⟨num, k, r', h1, h2, h3, _, h5⟩ := ida_y_vuelta (i := i) (w := w) hb hb' hr
   refine ⟨num, k, h1, ?_⟩
   have : r' = 0 := by
     rcases h5 with h | rfl
@@ -258,9 +283,26 @@ theorem fraccion_exacta {b w r m : Nat} (hb : 2 ≤ b) (hb' : b ≤ 16) (hr : r 
       exact Nat.eq_zero_of_dvd_of_lt this h3
   omega
 
-/-- Fuera de ese caso se pierde información: 2^-17 en binario se imprime como dieciséis ceros
-y al leerlo vale 0. -/
-theorem binario_trunca :
-    leer 2 (imprimir 2 0 1 (2 ^ 17) ++ ['"']) 0 0 false = some (0, 16) := by decide +kernel
+/-- En las bases 2, 4, 8 y 16, sin límite de cifras, toda fracción binaria `r / 2^j` (es decir,
+todo `double`) se escribe entera en `j` cifras o menos, y al leerla vuelve exacta. -/
+theorem potencia_de_dos_exacta {b : Nat} (hb : b ∈ [2, 4, 8, 16]) {i j w r : Nat}
+    (hr : r < 2 ^ j) (hi : j ≤ i) :
+    imprimir i b w r (2 ^ j) = imprimir j b w r (2 ^ j) ∧
+      ∃ num k, leer b (imprimir i b w r (2 ^ j) ++ ['"']) 0 0 false = some (num, k) ∧
+        num * 2 ^ j = (w * 2 ^ j + r) * b ^ k := by
+  have h2 : 2 ∣ b ∧ 2 ≤ b ∧ b ≤ 16 := by
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hb
+    omega
+  have hd : ∀ i, j ≤ i → 2 ^ j ∣ b ^ i := fun i hi =>
+    Nat.dvd_trans (Nat.pow_dvd_pow 2 hi) (by obtain ⟨c, hc⟩ := h2.1; rw [hc, Nat.mul_pow]; exact Nat.dvd_mul_right _ _)
+  refine ⟨?_, fraccion_exacta h2.2.1 h2.2.2 hr (hd i hi)⟩
+  rw [imprimir, imprimir, bucle_termina (Nat.pow_pos (by omega)) j i r hr
+    (Nat.dvd_trans (hd j (Nat.le_refl _)) (Nat.dvd_mul_left _ _)) hi]
+
+/-- En las demás bases el corte sí pierde información: 1/2 en base 3 es 0.111… sin fin, y
+con 16 cifras se lee algo menor que 1/2. -/
+theorem ternario_trunca :
+    leer 3 (imprimir 16 3 0 1 2 ++ ['"']) 0 0 false = some (21523360, 16) ∧
+      21523360 * 2 < 3 ^ 16 := by decide +kernel
 
 end Bases

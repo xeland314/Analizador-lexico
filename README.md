@@ -63,6 +63,7 @@ Se requiere que el programa reconozca los distintos sistemas numéricos y respon
 El programa tiene la capacidad de reconocer números en todos los sistemas numéricos descritos en la tabla superior. **No olvide acotar los números entre comillas**.
 
 Además, cabe añadir, es capaz de reconocer números en esas bases con decimales. Por ejemplo: ```b"111.11"``` que corresponde al número ```7.75```.
+Al convertir un número con decimales a base 2, 4, 8 o 16 se escriben todas sus cifras, de modo que al ingresar el resultado se recupera el mismo valor: `bin(2^-17)` es `0.00000000000000001`. En las demás bases se escriben hasta 16 cifras tras el punto.
 En el caso de los números binarios, no están en complemento a 2. Si un dígito no pertenece a la base (por ejemplo `b"102"`), se informa un error léxico y se descarta la línea.
 
 ### Extensión de los números romanos
@@ -103,7 +104,7 @@ Al **imprimir**, a partir de 4 000 se usa el [vínculo](https://es.wikipedia.org
 ROM:    IIICMXCIV
 ```
 
-`II` lleva 3 rayas (2 × 10⁹), `I` lleva 2 (1 × 10⁶) y `CMXCIV` lleva 1 (994 × 10³). Por debajo de 4 000 se usa el romano clásico (`MMM`) y el 0 se escribe `N` (*nulla*).
+`II` lleva 3 rayas (2 × 10⁹), `I` lleva 2 (1 × 10⁶) y `CMXCIV` lleva 1 (994 × 10³). Por debajo de 4 000 se usa el romano clásico (`MMM`) y el 0 se escribe `NULLA`, que también se puede ingresar como `r"nulla"` (una `N` sola vale 5 000).
 
 **Rango:** `rom(n)` acepta enteros con |n| < 2⁵³, es decir, hasta ±9 007 199 254 740 991 (5 líneas de rayas como máximo). Los valores de la calculadora son `double`, que solo representan todos los enteros de forma exacta hasta 2⁵³; por encima, un mismo valor corresponde a varios enteros (`2^53 + 1` se guarda como `2^53`) y el romano mostraría cifras que no se escribieron, así que se responde `Sin representación.`. La conversión se hace con enteros de 64 bits, igual que la lectura de los literales `r"..."`, que se rechazan con un error léxico si superan ese máximo (con el alfabeto extendido no pasan de 399 999 999).
 
@@ -574,6 +575,8 @@ literalB = 1.02957670928772
 
 ### Sin publicar
 
+- `bin`, `ctn`, `oct` y `hex` escriben todas las cifras de la parte fraccionaria en vez de cortar en 16: lo impreso vuelve a dar el mismo número.
+- `rom(0)` escribe `NULLA` en vez de `N`, que en un literal vale 5 000, y `r"nulla"` vale 0.
 - Listas como valores: `v = [1, 2, 3]`, `v[0]`, `v[0] = 5`, operaciones y funciones elemento a elemento, `for (x in v)`, y las funciones `len`, `sum(v)`, `media` y `ordenar`; `min`, `max`, `gcd` y `lcm` aceptan listas. Ver [Listas](#listas).
 
 ### v3.5 — break, return, expresiones en sum y plot, y consola

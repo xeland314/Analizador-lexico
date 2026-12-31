@@ -62,6 +62,7 @@ static void tema_romanos(void)
     NOTA("una letra la multiplica por 1000 (dos rayas: por un millón...).");
     NOTA("Rango de rom(n): |n| <= 2^53 - 1 = 9 007 199 254 740 991 (por encima");
     NOTA("un double ya no distingue enteros consecutivos).");
+    NOTA("El 0 se escribe NULLA: rom(0), r\"nulla\".");
     NOTA("Los literales r\"...\" amplían el alfabeto hasta 399 999 999:");
     NOTA("  N=5 000  O=10 000  P=50 000  Q=100 000  R=500 000");
     NOTA("  S=1 000 000  T=5 000 000  U=10^7  W=5*10^7  Y=10^8");

@@ -211,6 +211,9 @@ romDecenas      ([xX][cC]|[xX][lL]|[lL]?[xX]{0,3})
 romUnidades     ([iI][xX]|[iI][vV]|[vV]?[iI]{0,3})
 ROMANO          [rR]\"{romCienMillones}{romMillonDecena}{romMillones}{romMilCentenas}{romMilDecenas}{romMillares}{romCentenas}{romDecenas}{romUnidades}\"
 
+/* El cero, tal como lo escribe rom(0). No choca con ROMANO: la A no es un símbolo */
+NULLA           [rR]\"(?i:nulla)\"
+
 /* Definición de función: f(a, b) => cuerpo. Si al final de la línea quedan
    llaves abiertas, el cuerpo sigue hasta cerrarlas (CAPTURA_FUNCION). */
 FUNCDEF     {ID}{WS}"("{WS}{ID}({WS}","{WS}{ID})*{WS}")"{WS}("=>"|"->")[^\n]*
@@ -314,6 +317,7 @@ LOAD        (?i:cargar){WS}"("{WS}\"[^\"\n]*\"{WS}")"
 
     /* --- Números --- */
 {DECIMAL}                           { lval->real = strtod(yytext, NULL); return TK_NUM; }
+{NULLA}                             { lval->real = 0; return TK_NUM; }
 {ROMANO}                            {
         /* Se acumula en 64 bits y solo se pasa a double si es exacto (< 2^53). */
         uint64_t n = roman_to_u64(yytext + 2);

@@ -7,6 +7,8 @@
 #include "ui/colors.h"
 #include "ui/format.h"
 
+/* Cifras tras el punto en las bases que no son potencia de 2: casi ninguna
+   fracción termina en ellas y a partir de aquí domina el redondeo. */
 #define FRACTION_DIGITS 16
 
 int base_from_prefix(char prefix)
@@ -75,7 +77,11 @@ static void print_in_base(double num, int base)
 
     if (frac > 0) {
         putchar('.');
-        for (int i = 0; i < FRACTION_DIGITS && frac > 0; i++) {
+        /* Un double es una fracción binaria: en base 2, 4, 8 o 16 cada paso es
+           exacto y el resto llega a 0, así que se escriben todas las cifras
+           (formal/, fraccion_exacta). */
+        int exact = (base & (base - 1)) == 0;
+        for (int i = 0; (exact || i < FRACTION_DIGITS) && frac > 0; i++) {
             frac *= base;
             int d = (int)frac;
             frac -= d;

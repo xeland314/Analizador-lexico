@@ -15,7 +15,7 @@
  *     _________    <- 1 raya:  CMXCIV × 1 000
  *     IIICMXCIV
  *
- * El 0 se escribe "N" (nulla).
+ * El 0 se escribe "NULLA" (en r"...", una N sola vale 5000).
  *
  * Rango: los valores de la calculadora son `double`, que solo representan
  * todos los enteros de forma exacta hasta 2^53. Por encima, un mismo double
