@@ -362,6 +362,7 @@ Los comentarios van entre almohadillas: `# esto es un comentario #`, en cualquie
 │   ├── cli/                  # Pruebas del ejecutable compilado (make test-cli)
 │   └── sanitize/             # Driver y casos para ASan/UBSan (make sanitize)
 ├── examples/                 # entrada.txt y su salida
+├── formal/                   # Demostraciones en Lean 4: romanos y cambios de base
 ├── packaging/                # instalador Linux, página de manual y .desktop
 └── docs/imgs/
 ```
@@ -447,6 +448,10 @@ Si el destino requiere permisos de administrador, la contraseña se pide en una 
 
 - `make fuzz` lanza el fuzzer de Zig sobre `tests/fuzz_test.zig`, que pasa bytes arbitrarios al parser (terminados en `exit`). No termina solo: muestra una interfaz web con la cobertura y se detiene con `Ctrl-C`. Usa `ReleaseSafe` porque en Debug el backend propio de Zig 0.15 no instrumenta la cobertura. Con `make test` el mismo test solo recorre su corpus.
 - `make sanitize` compila el parser, el lexer y los módulos C con `gcc -fsanitize=address,undefined,float-cast-overflow` (la tabla de símbolos de Zig se enlaza como objeto) y los ejecuta sobre `examples/entrada.txt` y `tests/sanitize/casos/*.txt`: fugas de memoria, accesos inválidos y comportamiento indefinido abortan con un informe. También acepta archivos propios: `tests/sanitize/run.sh archivo.txt`.
+
+### Demostraciones
+
+[`formal/`](formal/README.md) contiene demostraciones en Lean 4 de la ida y vuelta de los números romanos y de los cambios de base. Se comprueban con `cd formal && lake build`; no hacen falta para compilar la calculadora.
 
 ### Edición de línea
 
