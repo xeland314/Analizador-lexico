@@ -81,6 +81,17 @@ done
 check "imaginarios"            "2i -1 + 0i nan" "$(calc -e 'imaginarios(i)' -e 'sqrt(-4)' -e 'exp(i*pi)' -e 'imaginarios()' -e 'sqrt(-1)' | xargs)"
 check "salida 1: 2i sin activar" 1  "$(status "$CALC" -e 2i)"
 check "ordenar(1 + i)"         nan  "$(calc -e 'imaginarios(i)' -e 'ordenar(1 + i)' 2>/dev/null)"
+# Por la entrada estándar: los mismos códigos que con un archivo.
+status_stdin() { "$CALC" < "$1" >/dev/null 2>&1 && echo 0 || echo $?; }
+printf '1 ++ 2\n3 + 4\nexit\n' > "$TMP/mal-exit.txt"
+printf '1 +' > "$TMP/mal-fin.txt"
+printf '1/0\n' > "$TMP/inf.txt"
+for f in mal mal-f mal-for mal-exit mal-fin; do
+    check "salida 1: < $f.txt" 1    "$(status_stdin "$TMP/$f.txt")"
+done
+check "salida 0: < f.txt"      0    "$(status_stdin "$TMP/f.txt")"
+check "salida 0: < inf.txt"    0    "$(status_stdin "$TMP/inf.txt")"
+check "salida 0: < entrada.txt" 0   "$(status_stdin "$ROOT/examples/entrada.txt")"
 check "salida: no hay archivo" 1    "$(status "$CALC" "$TMP/no-existe.txt")"
 check "salida: opción errónea" 2    "$(status "$CALC" --nada)"
 check "salida: -e sin valor"   2    "$(status "$CALC" -e)"

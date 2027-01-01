@@ -443,7 +443,7 @@ calculadora funciones.txt -e 'f(3)'  # ejecuta el archivo y luego la expresión
 calculadora --version                # también --help y --no-color
 ```
 
-El código de salida es 1 si un archivo o un `-e` mostró algún error (de sintaxis, un `for` detenido, listas de distinta longitud, un archivo que no se pudo leer…) y 2 si las opciones no son válidas. Un resultado `inf` o `nan` sin mensaje, como el de `1/0`, no es un error. En WASM no hay opciones.
+El código de salida es 1 si un archivo, un `-e` o la entrada redirigida (`< archivo` o una tubería) mostró algún error (de sintaxis, un `for` detenido, listas de distinta longitud, un archivo que no se pudo leer…) y 2 si las opciones no son válidas. Un resultado `inf` o `nan` sin mensaje, como el de `1/0`, no es un error. En la consola interactiva es 0 aunque haya habido errores. En WASM no hay opciones y el código es siempre 0.
 
 La versión sale de la etiqueta al publicar un release (`zig build -Dversion=X.Y`); en otro caso es la de desarrollo, definida en `build.zig`.
 
@@ -600,6 +600,7 @@ literalB = 1.02957670928772
 
 - Las funciones también se definen con `=`: `f(x, y) = x + y`. `f(x) == 2` sigue siendo una comparación. Definir una función con el nombre de una palabra reservada (`if(x) => 3`) da ahora un error; antes se aceptaba, pero no se podía llamar.
 - Números complejos, experimentales: `imaginarios(i)` los activa. Ver [Números complejos](#números-complejos-experimental). Las funciones nuevas `re`, `im`, `conj` y `arg` ceden el sitio a las de usuario con el mismo nombre.
+- Con la entrada redirigida (`calculadora < archivo` o una tubería), el código de salida es 1 si se mostró algún error; antes era siempre 0. En la terminal sigue siendo 0.
 - Con `-e` o un archivo, el código de salida es 1 tras cualquier error mostrado. Antes era 0 si el error estaba dentro de un `for`, de una función o de un archivo de `cargar`, o si no era de sintaxis.
 - Los comentarios cuentan como espacios también dentro de un `for` y en `deriv`, `integral`, `sum` y `plot`: `deriv(f # nota #, 3)` valía 0, y un cuerpo o una condición con solo un comentario daba error o ninguna vuelta.
 - `cargar("ruta")` dentro de un `for` o de una función admite rutas con `{`, `}` o `#`.
