@@ -34,7 +34,7 @@ int roman_format_lines(double num, RomanLines *out)
 
     uint64_t n = (uint64_t)fabs(entero);
     if (n == 0) {
-        strcpy(out->letters, "N"); /* nulla */
+        strcpy(out->letters, "NULLA"); /* "N" sola es 5000 en r"..." */
         return 0;
     }
 
@@ -85,8 +85,8 @@ uint64_t roman_to_u64(const char *str)
 
     /* Recorrido izquierda a derecha: si un símbolo supera al anterior,
        el anterior debía restarse (se sumó una vez, se resta dos veces).
-       No hay desbordamiento por abajo: `anterior` ya está en `total`, luego
-       total + v - 2*anterior >= v - anterior > 0. */
+       No hay desbordamiento por abajo: un símbolo mayor que otro vale al menos
+       el doble, luego v - 2*anterior >= 0 (formal/, sin_desborde_inferior). */
     for (const char *p = str; *p; p++) {
         const char *pos = strchr(simbolos, toupper((unsigned char)*p));
         if (pos == NULL) continue;      /* ignora ajenos */

@@ -47,6 +47,14 @@ check "-e en UTF-8"            0.5  "$(calc -e 'sin(30º)')"
 check "varios -e, con ans"     "4 12" "$(calc -e '2 + 2' -e 'ans * 3' | xargs)"
 check "archivo con acentos"    "5 10" "$(calc "$TMP/función.txt" -e 'f(3)' | xargs)"
 check "archivo y -e"           "5 10" "$(calc "$TMP/f.txt" -e 'f(3)' | xargs)"
+check "r\"nulla\" es 0"        "0 0 5000" "$(calc -e 'r"nulla"' -e 'R"NULLA"' -e 'r"N"' | xargs)"
+check "rom(0)"                 "ROM: NULLA" "$(calc --no-color -e 'rom(0)' | xargs)"
+check "bin sin cortar"         "BIN: 0.00000000000000001" "$(calc --no-color -e 'bin(2^-17)' | xargs)"
+check "base 3: 16 cifras"      "TER: 0.1111111111111111" "$(calc --no-color -e 'trn(0.5)' | xargs)"
+for base in 'bin b' 'ctn c' 'oct o' 'hex h'; do
+    cifras=$(calc --no-color -e "${base% *}(0.1)" | xargs | cut -d' ' -f2)
+    check "${base% *}: ida y vuelta" 1 "$(calc -e "${base#* }\"$cifras\" == 0.1")"
+done
 check "--version"              calculadora "$(calc --version | cut -d' ' -f1)"
 check "--no-color"             0    "$(calc --no-color "$TMP/f.txt" | grep -c "$(printf '\033')" || true)"
 check "NO_COLOR"               0    "$(echo help | NO_COLOR=1 "$CALC" | grep -c "$(printf '\033')" || true)"

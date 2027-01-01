@@ -1,0 +1,5 @@
+name = "Calculadora"
+defaultTargets = ["Calculadora"]
+
+[[lean_lib]]
+name = "Calculadora"
