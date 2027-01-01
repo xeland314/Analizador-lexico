@@ -172,7 +172,8 @@ static void tema_control(void)
     ITEM("break", "termina el for más interno");
     ITEM("continue", "pasa a la vuelta siguiente");
     NOTA("Un for vale lo que su cuerpo en la última vuelta que llegó al final.");
-    NOTA("Límite: 1 000 000 vueltas en total (contando los for anidados).");
+    NOTA("Límite: 1 000 000 vueltas en total (contando los for anidados),");
+    NOTA("y 256 for abiertos a la vez.");
     EJ("s = 0   for (i = 1; i <= 100; i++) { s += i }   s");
     EJ("for (i = 2; 1; i++) { if (i^2 > 50) { break }; print(i) }");
     TITULO("En funciones");

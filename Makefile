@@ -2,7 +2,7 @@
 ZIG ?= $(HOME)/mybin/zig-x86_64-linux-0.15.2/zig
 EXEC = zig-out/bin/calculadora
 
-.PHONY: all run test test-cli fuzz sanitize wasm example install uninstall clean
+.PHONY: all run test test-cli fuzz fuzz-asan sanitize wasm example install uninstall clean
 
 all:
 	$(ZIG) build
@@ -27,6 +27,11 @@ fuzz:
 # y los casos de tests/sanitize/casos/ (fugas, accesos inválidos, UB).
 sanitize:
 	ZIG=$(ZIG) tests/sanitize/run.sh
+
+# Entradas aleatorias guiadas por cobertura con ASan y UBSan (clang).
+# SECONDS_MAX=600 para buscar más tiempo.
+fuzz-asan:
+	ZIG=$(ZIG) tests/sanitize/fuzz.sh
 
 wasm:
 	$(ZIG) build -Doptimize=ReleaseSmall -Dtarget=wasm32-wasi
