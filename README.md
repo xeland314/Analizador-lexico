@@ -363,7 +363,7 @@ Los comentarios van entre almohadillas: `# esto es un comentario #`, en cualquie
 │   ├── cli/                  # Pruebas del ejecutable compilado (make test-cli)
 │   └── sanitize/             # Driver y casos para ASan/UBSan (make sanitize)
 ├── examples/                 # entrada.txt y su salida
-├── formal/                   # Demostraciones en Lean 4: romanos, cambios de base y editor
+├── formal/                   # Demostraciones en Lean 4: romanos, bases, editor y listas
 ├── packaging/                # instalador Linux, página de manual y .desktop
 └── docs/imgs/
 ```
@@ -452,7 +452,7 @@ Si el destino requiere permisos de administrador, la contraseña se pide en una 
 
 ### Demostraciones
 
-[`formal/`](formal/README.md) contiene demostraciones en Lean 4 de la ida y vuelta de los números romanos y de los cambios de base, y de que el editor de línea mantiene el texto y el cursor en un estado válido. Se comprueban con `cd formal && lake build`; no hacen falta para compilar la calculadora.
+[`formal/`](formal/README.md) contiene demostraciones en Lean 4 de la ida y vuelta de los números romanos y de los cambios de base, de que el editor de línea mantiene el texto y el cursor en un estado válido, y de que las listas compartidas se comportan como copias y no dejan fugas de memoria. Se comprueban con `cd formal && lake build`; no hacen falta para compilar la calculadora.
 
 ### Edición de línea
 

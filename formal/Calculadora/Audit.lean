@@ -27,3 +27,8 @@ import Calculadora
 #print axioms Editor.feed_inv
 #print axioms Editor.teclear_caracter
 #print axioms Editor.indice_frontera
+#print axioms Listas.programa_ok
+#print axioms Listas.copia_independiente
+#print axioms Listas.sin_fugas
+#print axioms Listas.agrega_ok
+#print axioms Listas.ponItem_ok
