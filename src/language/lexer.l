@@ -100,19 +100,6 @@ static int pending_newline = 0;
 /* El último token entregado es CANCEL: yyerror no debe decir nada. */
 static int cancelled = 0;
 
-/* Llaves abiertas menos cerradas en una línea, sin contar los # comentarios #. */
-static int brace_balance(const char *line)
-{
-    int depth = 0;
-    for (const char *s = line; *s; s++) {
-        const char *end;
-        if (*s == '{') depth++;
-        else if (*s == '}') depth--;
-        else if (*s == '#' && (end = strchr(s + 1, '#'))) s = end;
-    }
-    return depth;
-}
-
 /*
  * Primer argumento de deriv, integral, plot y sum: el nombre de una función o
  * una expresión, que se evalúa muchas veces y por eso se entrega como texto.
@@ -333,7 +320,7 @@ LOAD        (?i:cargar){WS}"("{WS}\"[^\"\n]*\"{WS}")"
 
     /* --- Identificadores y funciones --- */
 {FUNCDEF}                           {
-        int open = brace_balance(yytext);
+        int open = text_brace_balance(yytext);
         if (open <= 0) {
             lval->id = strdup(yytext);
             return lval->id ? TK_FUNCDEF : TK_ERROR;
@@ -352,21 +339,9 @@ LOAD        (?i:cargar){WS}"("{WS}\"[^\"\n]*\"{WS}")"
 <CAPTURA_FOR>{
 "#"[^#\n]*"#"                       { capture_append(yytext, yyleng); }
 [ \t\r\n]+                          { capture_append(yytext, yyleng); }
-"{"                                 {
-        if (capture.stage == LOOP_BEFORE_BODY) capture.stage = LOOP_BODY;
-        if (capture.stage == LOOP_BODY) capture.braces++;
-        capture_append(yytext, yyleng);
-    }
-"}"                                 {
-        capture_append(yytext, yyleng);
-        if (capture.stage == LOOP_BODY && --capture.braces == 0) {
-            BEGIN(INITIAL);
-            lval->id = capture_take();
-            return lval->id ? TK_FOR : TK_ERROR;
-        }
-    }
-[^{}]                               {
-        if (capture.stage == LOOP_BEFORE_BODY) {
+\"[^\"\n]*\"|.                        {
+        char c = yytext[0];
+        if (capture.stage == LOOP_BEFORE_BODY && c != '{') {
             /* Tras la cabecera solo puede venir el cuerpo entre llaves. */
             printf("Se esperaba '{' tras la cabecera del for\n");
             capture_discard();
@@ -374,11 +349,19 @@ LOAD        (?i:cargar){WS}"("{WS}\"[^\"\n]*\"{WS}")"
             BEGIN(INITIAL);
             return TK_ERROR;
         }
-        if (capture.stage == LOOP_HEADER) {
-            if (yytext[0] == '(') capture.parens++;
-            if (yytext[0] == ')' && --capture.parens == 0) capture.stage = LOOP_BEFORE_BODY;
-        }
         capture_append(yytext, yyleng);
+        if (capture.stage == LOOP_HEADER) {
+            capture.parens += (c == '(') - (c == ')');
+            if (capture.parens == 0) capture.stage = LOOP_BEFORE_BODY;
+        } else {
+            capture.stage = LOOP_BODY;
+            capture.braces += (c == '{') - (c == '}');
+            if (capture.braces == 0) {
+                BEGIN(INITIAL);
+                lval->id = capture_take();
+                return lval->id ? TK_FOR : TK_ERROR;
+            }
+        }
     }
 <<EOF>>                             {
         printf("for sin cerrar: falta '}' o ')'\n");
@@ -429,7 +412,7 @@ LOAD        (?i:cargar){WS}"("{WS}\"[^\"\n]*\"{WS}")"
 \n                                  { capture_append(yytext, yyleng); }
 [^\n]+                              {
         capture_append(yytext, yyleng);
-        capture.braces += brace_balance(yytext);
+        capture.braces += text_brace_balance(yytext);
         if (capture.braces <= 0) {
             BEGIN(INITIAL);
             lval->id = capture_take();

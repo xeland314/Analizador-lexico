@@ -44,6 +44,25 @@ const zero = [_]Range{
     .{ 0xe0001, 0xe01ef },
 };
 
+// La búsqueda binaria exige tramos ordenados y sin solaparse. Se comprueba al compilar.
+comptime {
+    @setEvalBranchQuota(10_000);
+    for ([_][]const Range{ &wide, &zero }) |table| {
+        for (table, 0..) |r, i| {
+            if (r[0] > r[1]) @compileError(std.fmt.comptimePrint("tramo al revés: {x}", .{r[0]}));
+            if (i > 0 and table[i - 1][1] >= r[0])
+                @compileError(std.fmt.comptimePrint("tramo fuera de orden: {x}", .{r[0]}));
+        }
+    }
+    // Ningún carácter tiene dos anchos.
+    for (zero) |z| {
+        for (wide) |w| {
+            if (z[0] <= w[1] and w[0] <= z[1])
+                @compileError(std.fmt.comptimePrint("tramo en las dos tablas: {x}", .{z[0]}));
+        }
+    }
+}
+
 fn compare(cp: u21, r: Range) std.math.Order {
     if (cp < r[0]) return .lt;
     return if (cp > r[1]) .gt else .eq;

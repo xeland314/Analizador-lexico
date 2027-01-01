@@ -2,7 +2,8 @@
 
 Proyecto de [Lean 4](https://lean-lang.org) sin dependencias que comprueba la ida y vuelta de
 los números romanos y de los cambios de base, que el editor de línea no estropea
-el texto y que las listas compartidas se comportan como copias.
+el texto, que las listas compartidas se comportan como copias y que los `for` y las llamadas a
+`sum` se cortan en partes por donde deben.
 
 ```bash
 cd formal
@@ -62,6 +63,25 @@ Se supone que la gramática reparte bien las referencias entre estas funciones, 
 `[a, b, c]` se modela como un solo paso. Los `for`, `return` y los argumentos de las funciones
 predefinidas no están en el modelo; los cubre `make sanitize`.
 
+## Recortes de texto (`Texto.lean`, modelo de `text.c` y de las capturas de `lexer.l`)
+
+El `for` y las llamadas a `sum`, `plot`… se guardan como texto, se cortan y cada parte se vuelve a
+analizar. El texto se modela como una lista de piezas: un `# comentario #` o un literal entre
+`"comillas"` cerrado en su línea es una sola, y lo demás va carácter a carácter.
+
+| Teorema | Qué dice |
+| --- | --- |
+| `corte` | Al cortar entre dos piezas, cada parte se lee igual que dentro del texto entero |
+| `llaves_por_lineas` | Contar las llaves línea a línea, como el lexer, da lo mismo que contarlas en todo el texto |
+| `busca_spec` | `text_find` da el primer separador fuera de paréntesis, comentarios y comillas |
+| `partes_de_sum` | Si el lexer cuenta tres comas, `sum_expression` encuentra las cuatro partes |
+| `captura_ok` | En todo `for` que captura el lexer, `loop_run` encuentra el final de la cabecera y el cuerpo |
+| `recorta_spec`, `recorta_bien` | `text_slice` quita de los lados todos los espacios y comentarios, y nada más |
+| `une_ok` | Unir las líneas de una lista no crea ni rompe comentarios, y solo cambia espacios |
+
+Las tablas de anchos de `char_width.zig` no necesitan Lean: que estén ordenadas y no se solapen se
+comprueba al compilar.
+
 ## Qué no demuestra
 
 - Cómo se pinta la línea (`Painter`) ni lo que devuelve `feed` para repintar: lo cubren los
@@ -72,4 +92,6 @@ predefinidas no están en el modelo; los cubre `make sanitize`.
   cota de `ida_y_vuelta`.
 - Los `double` casi nulos en hexadecimal (por debajo de unos 10⁻³⁰⁷): al leerlos, la escala
   `16^-k` puede caer a 0 y se pierde la última cifra. En las bases 2, 4 y 8 no se observó.
+- Que flex aplique las reglas de `lexer.l` como las del modelo, ni lo que hace el parser con cada
+  parte.
 - El signo, que se imprime y se lee aparte.
