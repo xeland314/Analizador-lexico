@@ -78,6 +78,16 @@ done
 for expr in '1/0' 'sqrt(-1)' 'for (i = 0; i < 2; i++) { }' 'if (0) { cargar("no-existe.txt") }'; do
     check "salida 0: $expr"    0    "$(status "$CALC" -e "$expr")"
 done
+# Límites: antes se cerraba o no terminaba. El 7 demuestra que se sigue.
+n_veces() { awk -v n="$1" -v s="$2" 'BEGIN { while (n-- > 0) printf "%s", s }'; }
+{ printf 1; n_veces 100000 '+1'; printf ' 2\n7\n'; } > "$TMP/larga.txt"
+{ n_veces 1500 'for (i in [1]) { '; printf 1; n_veces 1500 ' }'; printf '\n7\n'; } > "$TMP/anidados.txt"
+printf 'sum(sqrt, 1e17, 1e17)\nsum(i, 2^53, 2^53 + 2, 1)\n7\n' > "$TMP/sum.txt"
+check "error en una línea muy larga" 7 "$(calc "$TMP/larga.txt" -e 0 2>/dev/null | sed -n 1p)"
+check "el ^ en una línea muy larga"  1 "$(calc "$TMP/larga.txt" -e 0 2>&1 | grep -c '1+1+1 2$')"
+check "1500 for anidados"      1    "$(calc "$TMP/anidados.txt" -e 0 2>&1 | grep -c 'más de 256 for')"
+check "1500 for anidados: sigue" 7  "$(calc "$TMP/anidados.txt" -e 0 2>/dev/null | sed -n 1p)"
+check "sum con límites enormes" "nan nan 7 0" "$(calc "$TMP/sum.txt" -e 0 2>/dev/null | xargs)"
 check "imaginarios"            "2i -1 + 0i nan" "$(calc -e 'imaginarios(i)' -e 'sqrt(-4)' -e 'exp(i*pi)' -e 'imaginarios()' -e 'sqrt(-1)' | xargs)"
 check "salida 1: 2i sin activar" 1  "$(status "$CALC" -e 2i)"
 check "ordenar(1 + i)"         nan  "$(calc -e 'imaginarios(i)' -e 'ordenar(1 + i)' 2>/dev/null)"

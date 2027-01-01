@@ -9,8 +9,15 @@
  *        volver a analizar un texto (el parser evalúa mientras reduce).
  */
 
-/** Máximo de iteraciones de un for, contando las de sus for anidados. */
+/** Máximo de iteraciones de un for, contando las de sus for anidados.
+    tests/sanitize/fuzz.sh lo baja, igual que los de calculus.c. */
+#ifndef LOOP_MAX_ITERATIONS
 #define LOOP_MAX_ITERATIONS 1000000
+#endif
+
+/** Máximo de for abiertos a la vez, contando los de las funciones llamadas:
+    cada uno anida un yyparse y, sin límite, se acabaría la pila del proceso. */
+#define LOOP_MAX_DEPTH 256
 
 /**
  * Ejecuta un for completo tal como lo captura el lexer:

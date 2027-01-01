@@ -13,9 +13,14 @@
 #include "ui/colors.h"
 #include "ui/report.h"
 
+#ifndef SUM_MAX_TERMS
 #define SUM_MAX_TERMS  1000000
+#endif
+#define SUM_MAX_BOUND  9007199254740991.0 /* 2^53 - 1 */
 #define SIMPSON_DEPTH  50
+#ifndef SIMPSON_EVALS
 #define SIMPSON_EVALS  200000   /* tope de evaluaciones de f por integral */
+#endif
 #define SIMPSON_EPS    1e-10
 #define PLOT_WIDTH     60
 #define PLOT_HEIGHT    20
@@ -195,6 +200,9 @@ static double integral(Target *f, double a, double b)
 static double sum(Target *f, double a, double b)
 {
     if (!isfinite(a) || !isfinite(b)) return error_nan("sum", "límites no finitos", NULL);
+    /* Por encima de 2^53, i + 1 puede ser i: el bucle no acabaría nunca. */
+    if (fabs(a) > SUM_MAX_BOUND || fabs(b) > SUM_MAX_BOUND)
+        return error_nan("sum", "los límites no pueden pasar de 2^53", NULL);
     double first = ceil(a), last = floor(b);
     if (last - first + 1 > SUM_MAX_TERMS) return error_nan("sum", "demasiados términos (máximo 1000000)", NULL);
     double total = 0;

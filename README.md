@@ -240,7 +240,7 @@ Su primer argumento, `f`, es el **nombre** de una función de una variable (de u
 |---------|-----------|
 | `deriv(f, x)` | Derivada f'(x) por diferencias centradas de 5 puntos (error ~1e-10) |
 | `integral(f, a, b)` | Integral de `a` a `b` por Simpson adaptativo (tolerancia 1e-10; `a > b` cambia el signo) |
-| `sum(f, a, b)` | Suma de f(i) para los enteros i de `a` a `b` (0 si `a > b`; como mucho 10⁶ términos) |
+| `sum(f, a, b)` | Suma de f(i) para los enteros i de `a` a `b` (0 si `a > b`; como mucho 10⁶ términos, y límites menores que 2⁵³) |
 | `sum(i, a, b, expr)` | Suma de `expr` para los enteros i de `a` a `b`, con la variable que se elija |
 | `plot(f, a, b)` | Comando: dibuja f en [a, b] con ASCII (60 × 20, ejes, rango vertical automático, mínimo y máximo); los puntos NaN/inf se omiten |
 
@@ -313,7 +313,7 @@ for (x in 2 * v) { print(x) }
   for (i = 1; i <= 9; i++) { if (i % 3 == 0) { continue }; print(i) }
   ```
 - Se pueden anidar y usar dentro de funciones (`suma(n) => { t = 0; for (k = 1; k <= n; k++) { t += k }; t }`).
-- Límite de seguridad: 1 000 000 vueltas en total por cada `for` de primer nivel, contando las de los `for` anidados. Al superarlo, o ante un error de sintaxis en el cuerpo, el bucle (y los que lo contienen) se detiene con un mensaje.
+- Límite de seguridad: 1 000 000 vueltas en total por cada `for` de primer nivel, contando las de los `for` anidados, y 256 `for` abiertos a la vez (también los de las funciones llamadas). Al superarlo, o ante un error de sintaxis en el cuerpo, el bucle (y los que lo contienen) se detiene con un mensaje.
 
 #### `break`, `continue` y `return`
 
@@ -384,7 +384,7 @@ Los comentarios van entre almohadillas: `# esto es un comentario #`, en cualquie
 │   ├── terminal.zig          # Emulador de terminal para comprobar lo que pinta
 │   ├── fuzz_test.zig         # Fuzzing del parser y regresiones encontradas
 │   ├── cli/                  # Pruebas del ejecutable compilado (make test-cli)
-│   └── sanitize/             # Driver y casos para ASan/UBSan (make sanitize)
+│   └── sanitize/             # ASan/UBSan: casos (make sanitize) y fuzzer (make fuzz-asan)
 ├── examples/                 # entrada.txt y su salida
 ├── formal/                   # Demostraciones en Lean 4: romanos, bases, editor, listas y texto
 ├── packaging/                # instalador Linux, página de manual y .desktop
@@ -426,6 +426,7 @@ make test       # o: zig build test
 make test-cli   # prueba el ejecutable: ejemplo, opciones y códigos de salida
 make fuzz       # o: zig build test --fuzz -Doptimize=ReleaseSafe
 make sanitize   # parser + módulos C con gcc -fsanitize=address,undefined
+make fuzz-asan  # entradas aleatorias con ASan y UBSan (clang con libFuzzer)
 make wasm       # o: zig build -Doptimize=ReleaseSmall -Dtarget=wasm32-wasi
 make example    # ejecuta examples/entrada.txt y regenera examples/salida.txt
 make install    # instalador para Linux (ver abajo); PREFIX=~/.local sin sudo
@@ -472,6 +473,7 @@ Si el destino requiere permisos de administrador, la contraseña se pide en una 
 
 - `make fuzz` lanza el fuzzer de Zig sobre `tests/fuzz_test.zig`, que pasa bytes arbitrarios al parser (terminados en `exit`). No termina solo: muestra una interfaz web con la cobertura y se detiene con `Ctrl-C`. Usa `ReleaseSafe` porque en Debug el backend propio de Zig 0.15 no instrumenta la cobertura. Con `make test` el mismo test solo recorre su corpus.
 - `make sanitize` compila el parser, el lexer y los módulos C con `gcc -fsanitize=address,undefined,float-cast-overflow` (la tabla de símbolos de Zig se enlaza como objeto) y los ejecuta sobre `examples/entrada.txt` y `tests/sanitize/casos/*.txt`: fugas de memoria, accesos inválidos y comportamiento indefinido abortan con un informe. También acepta archivos propios: `tests/sanitize/run.sh archivo.txt`.
+- `make fuzz-asan` busca fallos nuevos durante un minuto (`SECONDS_MAX=600` para más) con libFuzzer, ASan y UBSan; necesita `clang`. Genera texto arbitrario, piezas sueltas del lenguaje y programas que siguen la gramática con saltos y errores en medio de las expresiones. Tras cada entrada comprueba que no se ha perdido memoria, que las variables son válidas y que la calculadora sigue calculando bien. Lo que falla queda en `zig-out/sanitize/` y se repite con `tests/sanitize/fuzz.sh zig-out/sanitize/crash-...`.
 
 ### Demostraciones
 
@@ -595,6 +597,13 @@ literalB = 1.02957670928772
 ---
 
 ## Changelog
+
+### Sin publicar
+
+- Corregido: un error de sintaxis más allá del byte 1024 de una línea leía fuera de la memoria reservada, y con líneas muy largas la calculadora se cerraba. Ahora se muestra el trozo que rodea al error.
+- Corregido: `sum` no terminaba nunca con límites de 2^53 en adelante (`sum(sqrt, 1e17, 1e17)`). Ahora es un error.
+- Corregido: con unos mil `for` anidados la calculadora se cerraba. El máximo es 256, contando los de las funciones llamadas.
+- `make fuzz-asan`: entradas aleatorias con ASan y UBSan que comprueban también la memoria perdida y que un error no deja nada a medias.
 
 ### v3.6 — Listas, números complejos y funciones con =
 

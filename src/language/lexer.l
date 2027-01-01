@@ -495,7 +495,7 @@ YY_BUFFER_STATE lexer_current_buffer(void)
 /*
  * Para los mensajes de error: copia en `out` la línea que contiene el último
  * token leído (el que provocó el error) y deja en *col su desplazamiento en
- * bytes dentro de esa línea. Lee directamente del buffer de flex, así que
+ * bytes dentro de `out`. Lee directamente del buffer de flex, así que
  * también funciona dentro de los cuerpos de funciones (yy_scan_string).
  */
 size_t lexer_error_line(char *out, size_t cap, size_t *col)
@@ -509,6 +509,12 @@ size_t lexer_error_line(char *out, size_t cap, size_t *col)
     const char *base = YY_CURRENT_BUFFER->yy_ch_buf;
     const char *start = yytext;
     while (start > base && start[-1] != '\n') start--;
+    /* Si la línea es tan larga que el token no cabe, solo lo que lo rodea, sin
+       empezar a mitad de un carácter UTF-8. */
+    if ((size_t)(yytext - start) + cap / 8 >= cap) {
+        start = yytext - cap / 2;
+        while (start < yytext && ((unsigned char)*start & 0xC0) == 0x80) start++;
+    }
     *col = (size_t)(yytext - start);
 
     /* Lo que hay antes del token y el propio token (yytext acaba en NUL). */

@@ -160,6 +160,12 @@ Value loop_run(ParserContext *ctx, const char *text)
         loop_iterations = 0;
         loop_aborting = 0;
     }
+    if (loop_aborting) return value_number(0);
+    if (loop_depth >= LOOP_MAX_DEPTH) {
+        report_error("for detenido: más de %d for anidados", LOOP_MAX_DEPTH);
+        loop_aborting = 1;
+        return value_number(0);
+    }
     loop_depth++;
 
     Value last = value_number(0);
