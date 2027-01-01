@@ -4,6 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "core/value.h"
+#include "core/symbols.h"
+#include "math/complex/complex.h"
 #include "math/operators/operators.h"
 #include "ui/report.h"
 #include "ui/format.h"
@@ -13,6 +15,8 @@ static Value fail(const char *msg)
     report_error("%s", msg);
     return value_number(NAN);
 }
+
+static const char REAL_ITEMS[] = "las listas solo admiten números reales";
 
 /* --- Listas ----------------------------------------------------------------- */
 
@@ -45,7 +49,7 @@ void list_release(List *list)
 
 static Value from_list(List *list)
 {
-    Value v = { NAN, list };
+    Value v = { NAN, 0, list };
     return v;
 }
 
@@ -59,7 +63,7 @@ static double take_item(Value item)
 {
     if (item.list) fail("los elementos de una lista deben ser números, no listas");
     value_release(item);
-    return item.number;
+    return value_is_complex(&item) ? fail(REAL_ITEMS).number : item.number;
 }
 
 Value value_pair(Value a, Value b)
@@ -97,13 +101,17 @@ Value value_append(Value v, Value item)
 double value_to_number(Value v, const char *what)
 {
     if (v.list) report_error("%s: se esperaba un número, no una lista", what);
+    if (value_is_complex(&v)) {
+        report_error("%s: se esperaba un número real", what);
+        return NAN;
+    }
     value_release(v);
     return v.number;
 }
 
 int value_truth(Value v)
 {
-    if (!v.list) return v.number != 0;
+    if (!v.list) return v.number != 0 || value_is_complex(&v);
     value_release(v);
     fail("una lista no puede ser una condición: use min(...) (todos) o max(...) (alguno)");
     return 0;
@@ -111,6 +119,7 @@ int value_truth(Value v)
 
 Value value_map(Value v, double (*f)(double))
 {
+    if (value_is_complex(&v)) return fail("esta operación no admite números complejos");
     if (!v.list) return value_number(f(v.number));
     List *out = list_new(v.list->count);
     if (out)
@@ -119,11 +128,33 @@ Value value_map(Value v, double (*f)(double))
     return from_list(out);
 }
 
+Value value_map_linear(Value v, double (*f)(double))
+{
+    return value_is_complex(&v) ? value_complex(f(v.number), f(v.imag)) : value_map(v, f);
+}
+
+Value value_abs(Value v)
+{
+    return value_is_complex(&v) ? value_number(hypot(v.number, v.imag)) : value_map(v, fabs);
+}
+
+static Value operate_numbers(int op, Value a, Value b)
+{
+    if (value_is_complex(&a) || value_is_complex(&b)) return complex_operate(op, a, b);
+    double x = apply_operator(op, a.number, b.number);
+    /* (-8)^(1/3) no es real. */
+    if (op == '^' && isnan(x) && !isnan(a.number) && !isnan(b.number) && complex_active())
+        return complex_operate(op, a, b);
+    return value_number(x);
+}
+
 Value value_operate(int op, Value a, Value b)
 {
-    if (!a.list && !b.list) return value_number(apply_operator(op, a.number, b.number));
+    if (!a.list && !b.list) return operate_numbers(op, a, b);
     Value result;
-    if (a.list && b.list && a.list->count != b.list->count) {
+    if (value_is_complex(&a) || value_is_complex(&b)) {
+        result = fail(REAL_ITEMS);
+    } else if (a.list && b.list && a.list->count != b.list->count) {
         char msg[128];
         snprintf(msg, sizeof msg, "las listas tienen distinta longitud: %zu y %zu", a.list->count, b.list->count);
         result = fail(msg);
@@ -147,7 +178,7 @@ static int find_item(const Value *v, const Value *index, size_t *position)
 {
     size_t count = value_count(v);
     double i = index->number;
-    if (index->list || i != trunc(i)) { /* también NaN */
+    if (index->list || value_is_complex(index) || i != trunc(i)) { /* también NaN */
         fail("el índice de una lista debe ser un entero");
     } else if (i < 0 || i >= (double)count) {
         char number[FORMAT_BUFFER], msg[FORMAT_BUFFER + 96];
@@ -169,10 +200,11 @@ static int find_item(const Value *v, const Value *index, size_t *position)
 Value value_index(Value list, Value index)
 {
     size_t i;
-    double item = find_item(&list, &index, &i) ? value_items(&list)[i] : NAN;
+    Value item = value_number(NAN);
+    if (find_item(&list, &index, &i)) item = list.list ? value_number(list.list->items[i]) : list;
     value_release(list);
     value_release(index);
-    return value_number(item);
+    return item;
 }
 
 /* Si la lista está compartida, la cambia por una copia propia. */
@@ -194,6 +226,9 @@ int value_set_item(Value *list, Value index, int op, Value value, double *old, d
     if (ok && value.list) {
         fail("los elementos de una lista deben ser números, no listas");
         ok = 0;
+    } else if (ok && (value_is_complex(list) || value_is_complex(&value))) {
+        fail("con [ ] solo se pueden asignar números reales");
+        ok = 0;
     }
     ok = ok && make_unique(list);
     if (ok) {
@@ -206,8 +241,26 @@ int value_set_item(Value *list, Value index, int op, Value value, double *old, d
     return ok;
 }
 
+/* 1 + 2i, 2i, -i. Cada parte se escribe con las cifras que tienen sentido junto
+   a la otra: exp(i*pi) es -1 + 0i, no -1 + 1.22464679914735e-16i. */
+static void print_complex(const Value *v)
+{
+    char re[FORMAT_BUFFER], im[FORMAT_BUFFER];
+    double size = fmax(fabs(v->number), fabs(v->imag));
+    format_part(re, sizeof re, v->number, size);
+    format_part(im, sizeof im, fabs(v->imag), size);
+    if (v->number != 0) printf("%s %c ", re, v->imag < 0 ? '-' : '+');
+    else if (v->imag < 0) putchar('-');
+    /* 1i se escribe i, e inf*i para que no parezca el nombre "infi". */
+    printf("%s%s%s", strcmp(im, "1") == 0 ? "" : im, isinf(v->imag) ? "*" : "", symbol_imaginary_name());
+}
+
 void value_print(const Value *v)
 {
+    if (value_is_complex(v)) {
+        print_complex(v);
+        return;
+    }
     char text[FORMAT_BUFFER];
     if (!v->list) {
         printf("%s", format_number(text, sizeof text, v->number));

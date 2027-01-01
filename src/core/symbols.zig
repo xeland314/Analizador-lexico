@@ -7,10 +7,11 @@ const allocator = std.heap.c_allocator;
 /// Debe coincidir con Value de value.h.
 const Value = extern struct {
     number: f64 = 0,
+    imag: f64 = 0,
     list: ?*List = null,
 
     fn retained(v: Value) Value {
-        return .{ .number = v.number, .list = list_retain(v.list) };
+        return .{ .number = v.number, .imag = v.imag, .list = list_retain(v.list) };
     }
 
     /// Reemplaza el valor guardado en `slot` por otra referencia a `v`.
@@ -138,6 +139,39 @@ fn isAns(name: []const u8) bool {
     return std.mem.eql(u8, name, "ans");
 }
 
+/// La unidad imaginaria, activada con imaginarios(i). Tampoco está en la tabla:
+/// al desactivarla reaparece la variable global que tapara.
+var unit_name: [:0]const u8 = "i";
+var unit_owned = false;
+var unit_active = false;
+
+fn isUnit(name: []const u8) bool {
+    return unit_active and std.mem.eql(u8, name, unit_name);
+}
+
+export fn symbol_set_imaginary(name: [*c]const u8) callconv(.c) c_int {
+    if (name == null) {
+        unit_active = false;
+        return 1;
+    }
+    const key = std.mem.span(name);
+    if (isAns(key)) return 0;
+    const copy = allocator.dupeZ(u8, key) catch return 0;
+    if (unit_owned) allocator.free(unit_name);
+    unit_name = copy;
+    unit_owned = true;
+    unit_active = true;
+    return 1;
+}
+
+export fn symbol_imaginary_active() callconv(.c) c_int {
+    return @intFromBool(unit_active);
+}
+
+export fn symbol_imaginary_name() callconv(.c) [*:0]const u8 {
+    return unit_name.ptr;
+}
+
 export fn symbol_set_ans(value: *const Value) callconv(.c) void {
     ans.store(value.*);
 }
@@ -156,7 +190,9 @@ export fn symbol_set(name: [*c]const u8, value: *const Value) callconv(.c) c_int
         l.value.store(value.*);
     } else if (isAns(key)) {
         return 0;
-    } else if (inFunction() and !variables.contains(key)) {
+    } else if (isUnit(key) and !inFunction()) {
+        return 0;
+    } else if (inFunction() and (isUnit(key) or !variables.contains(key))) {
         setLocal(key, value.*);
     } else {
         setGlobal(key, value.*);
@@ -172,19 +208,19 @@ export fn symbol_set_local(name: [*c]const u8, value: *const Value) callconv(.c)
 export fn symbol_ref(name: [*c]const u8) callconv(.c) ?*Value {
     const key = std.mem.span(name);
     if (findLocal(key)) |l| return &l.value;
-    if (isAns(key)) return null;
+    if (isAns(key) or isUnit(key)) return null;
     return variables.getPtr(key);
 }
 
 export fn symbol_get(name: [*c]const u8, out: *Value) callconv(.c) void {
     const key = std.mem.span(name);
-    const found = if (findLocal(key)) |l| l.value else if (isAns(key)) ans else variables.get(key) orelse Value{};
+    const found = if (findLocal(key)) |l| l.value else if (isAns(key)) ans else if (isUnit(key)) Value{ .imag = 1 } else variables.get(key) orelse Value{};
     out.* = found.retained();
 }
 
 export fn symbol_exists(name: [*c]const u8) callconv(.c) c_int {
     const key = std.mem.span(name);
-    return @intFromBool(findLocal(key) != null or isAns(key) or variables.contains(key));
+    return @intFromBool(findLocal(key) != null or isAns(key) or isUnit(key) or variables.contains(key));
 }
 
 /// Elimina una variable global.
@@ -218,6 +254,7 @@ fn printVariable(name: []const u8, value: *const Value, note: [*:0]const u8) voi
 /// Usa printf de C para compartir el mismo stdout (y su orden) que el resto del programa.
 export fn symbol_print_table() callconv(.c) void {
     _ = printf("\n--- Tabla de Símbolos ---\n");
+    if (unit_active) _ = printf("%s (unidad imaginaria)\n", unit_name.ptr);
     for (currentLocals()) |*l| printVariable(l.name, &l.value, " (local)");
     var it = variables.iterator();
     while (it.next()) |entry| printVariable(entry.key_ptr.*, entry.value_ptr, "");

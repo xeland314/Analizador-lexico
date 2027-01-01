@@ -28,6 +28,9 @@ int evaluate_builtin(const char *name, const double *args, int count, double *ou
  */
 int builtin_exists(const char *name);
 
+/** ¿`name` es, sin distinguir mayúsculas, uno de los alias de "sin|sen"? */
+int builtin_name_matches(const char *name, const char *names);
+
 /** ¿Acepta cualquier cantidad de argumentos (min, max, gcd, lcm)? */
 int builtin_is_variadic(const char *name);
 

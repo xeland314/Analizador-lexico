@@ -17,14 +17,15 @@
 /**
  * Asigna una variable: la local si existe; si no, la global si existe; y si
  * no hay ninguna, crea una local (dentro de una función) o una global.
- * @return 1, o 0 si `name` es de solo lectura (ans) y no se ha asignado.
+ * @return 1, o 0 si `name` es de solo lectura (ans, o la unidad imaginaria en el
+ *         nivel global) y no se ha asignado.
  */
 int    symbol_set(const char *name, const Value *value);
 /** Crea o reemplaza una variable local del ámbito actual (parámetros). */
 void   symbol_set_local(const char *name, const Value *value);
 /** Deja en *out el valor, que hay que liberar; una variable sin asignar vale 0. */
 void   symbol_get(const char *name, Value *out);
-/** La variable en la tabla, para cambiar un elemento; NULL si no existe o es ans. */
+/** La variable en la tabla, para cambiar un elemento; NULL si no existe o es de solo lectura. */
 Value *symbol_ref(const char *name);
 int    symbol_exists(const char *name);
 void   symbol_remove(const char *name);
@@ -32,6 +33,16 @@ void   symbol_print_table(void);
 
 /** Guarda el último resultado mostrado, que se lee como la variable ans. */
 void   symbol_set_ans(const Value *value);
+
+/**
+ * imaginarios(name): `name` pasa a ser la unidad imaginaria, de solo lectura.
+ * Tapa a una global con ese nombre, pero no a las locales de una función. NULL:
+ * la desactiva. @return 1, o 0 si no puede ser `name` (ans) o falta memoria.
+ */
+int         symbol_set_imaginary(const char *name);
+int         symbol_imaginary_active(void);
+/** El último nombre que tuvo, para escribir los complejos ("i" si ninguno). */
+const char *symbol_imaginary_name(void);
 
 /** Abre un ámbito local vacío (al llamar a una función). */
 void   symbol_scope_push(void);

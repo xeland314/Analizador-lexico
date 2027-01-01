@@ -5,6 +5,7 @@ const builtin = @import("builtin");
 /// Debe coincidir con Value de src/core/value.h.
 pub const Value = extern struct {
     number: f64 = 0,
+    imag: f64 = 0,
     list: ?*List = null,
 
     /// Los elementos; un número es una lista de uno.

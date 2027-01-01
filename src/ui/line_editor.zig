@@ -168,6 +168,9 @@ pub const keywords = [_]Candidate{
     .{ .name = "decimales", .call = true },         .{ .name = "ans", .call = false },
     .{ .name = "break", .call = false },            .{ .name = "continue", .call = false },
     .{ .name = "return", .call = false },           .{ .name = "len", .call = true },
+    .{ .name = "imaginarios", .call = true },       .{ .name = "conj", .call = true },
+    .{ .name = "re", .call = true },                .{ .name = "im", .call = true },
+    .{ .name = "arg", .call = true },
     .{ .name = "ordenar", .call = true },           .{ .name = "media", .call = true },
 };
 

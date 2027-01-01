@@ -8,6 +8,7 @@
 #include "core/symbols.h"
 #include "math/builtins/math_builtins.h"
 #include "math/calculus/calculus.h"
+#include "math/complex/complex.h"
 #include "math/lists/lists.h"
 #include "ui/colors.h"
 #include "ui/report.h"
@@ -30,7 +31,8 @@ extern int yyparse(ParserContext *ctx);
 
 static void read_only(const char *name)
 {
-    report_error("%s es de solo lectura (último resultado)", name);
+    report_error("%s es de solo lectura (%s)", name,
+                 strcmp(name, "ans") == 0 ? "último resultado" : "unidad imaginaria: ver imaginarios()");
 }
 
 int variable_set(const char *name, const Value *value)
@@ -69,8 +71,8 @@ static void warn_if_builtin(const char *name, const char *params)
     double zeros[MAX_ARGS] = { 0 }, ignored;
     int count = 1;
     for (const char *p = params; *p; p++) count += *p == ',';
-    /* "decimales(" es un comando (ver lexer.l). */
-    if (strcasecmp(name, "decimales") == 0
+    /* "decimales(" e "imaginarios(" son comandos (ver lexer.l). */
+    if (strcasecmp(name, "decimales") == 0 || strcasecmp(name, "imaginarios") == 0
         || (count <= MAX_ARGS && evaluate_builtin(name, zeros, count, &ignored)))
         printf("%sAviso:%s %s(%s) ya existe como predefinida y se usará esa.\n",
                NAMARILLO, NORMAL, name, params);
@@ -253,11 +255,21 @@ Value function_call(const char *name, const ArgList *args)
 
     /* Con una variable que se llame así, media(3) sigue siendo media * 3. */
     int exists = symbol_exists(name);
-    if ((!exists || (args->count > 0 && args->vals[0].list)) && evaluate_list_function(name, args, &result))
-        return result;
+    int not_real = args->count > 0 && (args->vals[0].list || value_is_complex(&args->vals[0]));
+    if (!exists || not_real) {
+        if (evaluate_list_function(name, args, &result)) return result;
+        if (args->count == 1 && complex_function_exists(name)) {
+            if (args->vals[0].list) {
+                report_error("%s: se esperaba un número, no una lista", name);
+                return value_number(NAN);
+            }
+            complex_evaluate(name, args->vals[0], &result);
+            return result;
+        }
+    }
 
     if (!exists && higher_order_usage(name)) return value_number(NAN);
-    if (!exists && (builtin_exists(name) || list_function_exists(name))) {
+    if (!exists && (builtin_exists(name) || list_function_exists(name) || complex_function_exists(name))) {
         report_error("%s: no admite %d argumento%s", name,
                      args->count, args->count == 1 ? "" : "s");
         return value_number(NAN);

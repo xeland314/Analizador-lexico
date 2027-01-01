@@ -23,6 +23,13 @@
 char *format_number(char *out, size_t cap, double value);
 
 /**
+ * Una parte de un número complejo cuya parte mayor mide `size`: como
+ * format_number, pero sin decimales(n) lo que queda por debajo de las 15 cifras
+ * de la mayor es 0.
+ */
+char *format_part(char *out, size_t cap, double value, double size);
+
+/**
  * Fija el número de decimales: un entero de 0 a FORMAT_MAX_DECIMALS.
  * @return 1 si `n` es válido; 0 (y no cambia nada) si no.
  */

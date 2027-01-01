@@ -136,7 +136,8 @@ static Value loop_elements(ParserContext *ctx, const char *header, const char *b
         text_join_lines(source);
         if (eval_piece(ctx, source, &list)) {
             for (size_t i = 0; i < value_count(&list); i++) {
-                Value item = value_number(value_items(&list)[i]);
+                /* Un número, quizá complejo, es una lista de uno. */
+                Value item = list.list ? value_number(list.list->items[i]) : list;
                 if (!variable_set(name, &item) || !run_body(ctx, body, &last)) break;
             }
             value_release(list);

@@ -153,6 +153,20 @@ static char *help_topic(const char *text)
     return strdup(text + strspn(text, " \t"));
 }
 
+/* Bytes de `text` que ocupa el DECIMAL con el que empieza. */
+static int decimal_length(const char *text)
+{
+    static const char DIGITS[] = "0123456789";
+    size_t n = strspn(text, DIGITS);
+    if (text[n] == '.') n += 1 + strspn(text + n + 1, DIGITS);
+    if (text[n] == 'e' || text[n] == 'E') {
+        size_t sign = text[n + 1] == '+' || text[n + 1] == '-';
+        size_t digits = strspn(text + n + 1 + sign, DIGITS);
+        if (digits) n += 1 + sign + digits;
+    }
+    return (int)n;
+}
+
 /* "cargar ( \"ruta\" )" -> "ruta" */
 static char *quoted_path(const char *text)
 {
@@ -215,6 +229,8 @@ TEMA        {AYUDA}[ \t]+[^ \t\r\n;}#]+
 /* Solo es un comando seguido de '(': "decimales" sigue valiendo como variable */
 DECIMALES   (?i:decimales){WS}"("
 
+IMAGINARIOS (?i:imaginarios){WS}"("
+
 /* cargar("archivo") */
 LOAD        (?i:cargar){WS}"("{WS}\"[^\"\n]*\"{WS}")"
 
@@ -249,6 +265,7 @@ LOAD        (?i:cargar){WS}"("{WS}\"[^\"\n]*\"{WS}")"
 {AYUDA}                             { return TK_HELP; }
 {TEMA}                              { lval->id = help_topic(yytext); return lval->id ? TK_HELP_TOPIC : TK_ERROR; }
 {DECIMALES}                         { return TK_DECIMALS; }
+{IMAGINARIOS}                       { return TK_IMAGINARY; }
 "tabla_de_valores"|"registro_de_valores"   { return TK_TABLE; }
 [Pp][Rr][Ii][Nn][Tt]                { return TK_PRINT; }
 [Pp][Rr][Ii][Nn][Tt][Ll][Ii][Nn][Ee]       { return TK_PRINTLINE; }
@@ -304,6 +321,25 @@ LOAD        (?i:cargar){WS}"("{WS}\"[^\"\n]*\"{WS}")"
 
     /* --- Números --- */
 {DECIMAL}                           { lval->real = strtod(yytext, NULL); return TK_NUM; }
+{DECIMAL}{ID}                       {
+        /* 2i, solo con imaginarios(i). Si no, lo mismo que sin esta regla. */
+        int n = decimal_length(yytext);
+        if (symbol_imaginary_active() && strcmp(yytext + n, symbol_imaginary_name()) == 0) {
+            /* Solo la parte numérica: strtod leería "0x1" en hexadecimal. */
+            char first = yytext[n];
+            yytext[n] = '\0';
+            lval->real = strtod(yytext, NULL);
+            yytext[n] = first;
+            return TK_IMAG;
+        }
+        if ((int)strspn(yytext, "0123456789") == n) { /* "12abc" */
+            printf("Secuencia no válida: %s\n", yytext);
+            return TK_ERROR;
+        }
+        yyless(n);
+        lval->real = strtod(yytext, NULL);
+        return TK_NUM;
+    }
 {NULLA}                             { lval->real = 0; return TK_NUM; }
 {ROMANO}                            {
         /* Se acumula en 64 bits y solo se pasa a double si es exacto (< 2^53). */

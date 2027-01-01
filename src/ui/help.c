@@ -113,6 +113,24 @@ static void tema_listas(void)
     EJ("v = [3, 1, 2]     ordenar(v)     [1, 2] + [3, 4]     v[0] + v[1]");
 }
 
+static void tema_imaginarios(void)
+{
+    TITULO("Números complejos (experimental)");
+    ITEM("imaginarios(i)", "activa los complejos; i es la unidad imaginaria");
+    ITEM("imaginarios(j)", "lo mismo, con otro nombre");
+    ITEM("imaginarios()", "los desactiva (es lo normal al empezar)");
+    ITEM("3 + 2i", "un complejo; también 3 + 2*i");
+    ITEM("re(z)  im(z)", "partes real e imaginaria");
+    ITEM("abs(z)  arg(z)", "módulo (o |z|) y ángulo en radianes");
+    ITEM("conj(z)", "conjugado");
+    NOTA("Operadores: + - * / ^ == !=. Funciones: sqrt, exp, log, sin y cos.");
+    NOTA("Activados, sqrt(-1) y (-8)^(1/3) dan un complejo en vez de nan.");
+    NOTA("La unidad no se puede asignar, pero en una función, sum(i, ...) o un");
+    NOTA("parámetro llamado i sigue siendo una variable.");
+    NOTA("Las listas solo contienen números reales.");
+    EJ("imaginarios(i)     sqrt(-4)     (1 + 2i) * (3 - i)     exp(i*pi)");
+}
+
 static void tema_funciones(void)
 {
     TITULO("Funciones predefinidas (sin distinguir mayúsculas)");
@@ -185,6 +203,7 @@ static void tema_comandos(void)
     ITEM("print(expr)", "muestra un valor (útil dentro de for y funciones)");
     ITEM("printline()", "línea divisoria");
     ITEM("decimales(n)", "muestra n decimales (0-16); decimales(): automático");
+    ITEM("imaginarios(i)", "activa los complejos (ver help imaginarios)");
     ITEM("tabla_de_valores", "lista las variables (o registro_de_valores)");
     ITEM("cargar(\"archivo\")", "ejecuta un archivo como si se tecleara");
     ITEM("help [tema]", "esta ayuda (también info)");
@@ -233,6 +252,7 @@ static const struct {
     { "romanos",    "números romanos y el vínculo para millares",       tema_romanos },
     { "operadores", "operadores, precedencia y variables",              tema_operadores },
     { "listas",     "listas de números: v = [1, 2, 3], v[0], len(v)",  tema_listas },
+    { "imaginarios", "números complejos: 3 + 2i (experimental)",        tema_imaginarios },
     { "funciones",  "funciones predefinidas y de usuario",              tema_funciones },
     { "control",    "bloques, if, for, break, continue y return",              tema_control },
     { "calculo",    "deriv, integral, sum y plot",                      tema_calculo },
@@ -246,7 +266,7 @@ static void lista_de_temas(void)
 {
     TITULO("Temas: help <tema>   (help todo: todos seguidos)");
     for (size_t i = 0; i < NTEMAS; i++)
-        printf("  %s%-11s%s %s\n", NAMARILLO, TEMAS[i].nombre, NORMAL, TEMAS[i].descripcion);
+        printf("  %s%-12s%s %s\n", NAMARILLO, TEMAS[i].nombre, NORMAL, TEMAS[i].descripcion);
 }
 
 /* Palabras del lenguaje que llevan a un tema: help for, help bin, help +...
@@ -259,6 +279,7 @@ static const struct { const char *tema, *palabras; } PALABRAS[] = {
                     " xor nor deg º ° ans " },
     { "funciones", " => -> " },
     { "listas", " [ ] [] len ordenar media lista " },
+    { "imaginarios", " re im conj arg complejos imaginario " },
     { "control", " if else for in break continue return { " },
     { "calculo", " deriv integral sum plot " },
     { "comandos", " print printline tabla_de_valores registro_de_valores cargar decimales"

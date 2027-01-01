@@ -54,7 +54,7 @@
     #include "math/builtins/math_builtins.h"
     #include "math/base_conversion/base_conv.h"
     #include "ui/colors.h"
-#include "ui/report.h"
+    #include "ui/report.h"
     #include "ui/format.h"
     #include "ui/help.h"
 
@@ -66,11 +66,13 @@
     static void   end_line(ParserContext *ctx);
     static void   show_result(ParserContext *ctx, Value value);
     static void   set_decimals(double n);
+    static void   set_imaginary(char *name);
     static void   run_file(ParserContext *ctx, const char *path);
     static void   print_value(ParserContext *ctx, const Value *value);
     static void   convert(int base, const Value *value);
     static void   jump(ParserContext *ctx, int kind, Value value);
     static int    condition(ParserContext *ctx, const Value *value);
+    static Value  real_if_idle(ParserContext *ctx, Value value);
     static Value  choose(int first, Value a, Value b);
     static Value  pair(ParserContext *ctx, Value a, Value b);
     static Value  variable(ParserContext *ctx, char *name);
@@ -119,8 +121,10 @@
 %token CANCEL    "Ctrl-C"
 %token DEGREES   "grados (º)"
 %token DECIMALS  "decimales"
+%token IMAGINARY "imaginarios"
 %token <id>   HELP_TOPIC "tema de ayuda"
 %token <real> NUM       "número"
+%token <real> IMAG      "número imaginario"
 %token <id>   ID        "identificador"
 %token <id>   FUNCDEF   "definición de función"
 %token <id>   FOR       "for"
@@ -210,7 +214,9 @@ Command
     |   HELP                    { $$ = value_number(0); if (!context_idle(ctx)) show_help(); }
     |   HELP_TOPIC              { $$ = value_number(0); if (!context_idle(ctx)) show_help_topic($1); free($1); }
     |   DECIMALS ')'            { $$ = value_number(0); if (!context_idle(ctx)) format_reset_decimals(); }
-    |   DECIMALS Expr ')'       { $$ = value_number(0); if (!context_idle(ctx)) set_decimals($2.number); value_release($2); }
+    |   DECIMALS Expr ')'       { $$ = value_number(0); if (!context_idle(ctx)) set_decimals(value_is_complex(&$2) ? NAN : $2.number); value_release($2); }
+    |   IMAGINARY ')'           { $$ = value_number(0); if (!context_idle(ctx)) symbol_set_imaginary(NULL); }
+    |   IMAGINARY ID ')'        { $$ = value_number(0); if (context_idle(ctx)) free($2); else set_imaginary($2); }
     |   PRINTLINE '(' ')'       { $$ = value_number(0); if (!context_idle(ctx)) print_separator(); }
     |   PRINT '(' Expr ')'      { $$ = $3; if (!context_idle(ctx)) print_value(ctx, &$3); }
     |   CONV '(' Expr ')'       { $$ = value_number(0); if (!context_idle(ctx)) convert($1, &$3); value_release($3); }
@@ -230,9 +236,10 @@ Assignment
     ;
 
 /* Sin ejecutar (context_idle) no se crea ninguna lista: todo lo que se calcula
-   son números, y así las operaciones no pueden dar errores de listas. */
+   son números reales, y así las operaciones no pueden dar errores de tipos. */
 Expr
     :   NUM                     { $$ = value_number($1); }
+    |   IMAG                    { $$ = real_if_idle(ctx, value_complex(0, $1)); }
     |   ID %prec NAME           { $$ = variable(ctx, $1); }
     |   ID '[' Expr ']'         { $$ = item(ctx, variable(ctx, $1), $3); }
     |   Expr '[' Expr ']'       { $$ = item(ctx, $1, $3); }
@@ -252,13 +259,13 @@ Expr
     |   '[' Expr ']'            { $$ = $2; } /* agrupa; también es la lista de un elemento */
     |   '[' Items ']'           { $$ = $2; }
     |   '[' ']'                 { $$ = context_idle(ctx) ? value_number(0) : value_new_list(0); }
-    |   '|' Expr '|'            { $$ = value_map($2, fabs); }
+    |   '|' Expr '|'            { $$ = value_abs($2); }
     |   Block
     |   IfExpr
-    |   ADDOP Expr %prec UNARY  { $$ = $1 == '-' ? value_map($2, negate) : $2; }
+    |   ADDOP Expr %prec UNARY  { $$ = $1 == '-' ? value_map_linear($2, negate) : $2; }
     |   '!' Expr %prec UNARY    { $$ = value_map($2, logical_not); }
     |   Expr '!'                { $$ = value_map($1, factorial); }
-    |   Expr DEGREES            { $$ = value_map($1, to_radians); }
+    |   Expr DEGREES            { $$ = value_map_linear($1, to_radians); }
     |   Expr OROP  Expr         { $$ = value_operate($2, $1, $3); }
     |   Expr XOR   Expr         { $$ = value_operate($2, $1, $3); }
     |   Expr AND   Expr         { $$ = value_operate($2, $1, $3); }
@@ -266,7 +273,7 @@ Expr
     |   Expr RELOP Expr         { $$ = value_operate($2, $1, $3); }
     |   Expr ADDOP Expr         { $$ = value_operate($2, $1, $3); }
     |   Expr MULOP Expr         { $$ = value_operate($2, $1, $3); }
-    |   Expr POWOP Expr         { $$ = value_operate($2, $1, $3); }
+    |   Expr POWOP Expr         { $$ = real_if_idle(ctx, value_operate($2, $1, $3)); }
     |   Expr '?' <op>{ $$ = condition(ctx, &$1); ctx->skip += !$$; }[yes]
         Expr ':'                { ctx->skip += $yes - !$yes; }
         Expr                    { ctx->skip -= $yes; value_release($1); $$ = choose($yes, $4, $7); }
@@ -435,6 +442,12 @@ static void set_decimals(double n)
         report_error("decimales: se esperaba un entero de 0 a %d", FORMAT_MAX_DECIMALS);
 }
 
+static void set_imaginary(char *name)
+{
+    if (!symbol_set_imaginary(name)) report_error("imaginarios: %s no puede ser la unidad imaginaria", name);
+    free(name);
+}
+
 static void show_result(ParserContext *ctx, Value value)
 {
     if (!ctx->is_sub_eval) print_value(ctx, &value);
@@ -452,6 +465,10 @@ static void print_value(ParserContext *ctx, const Value *value)
 
 static void convert(int base, const Value *value)
 {
+    if (value_is_complex(value)) {
+        report_error("las conversiones de base no admiten números complejos");
+        return;
+    }
     for (size_t i = 0; i < value_count(value); i++) print_conversion(base, value_items(value)[i]);
 }
 
@@ -476,6 +493,13 @@ static void jump(ParserContext *ctx, int kind, Value value)
 static int condition(ParserContext *ctx, const Value *value)
 {
     return context_idle(ctx) ? 0 : value_truth(value_copy(value));
+}
+
+/* Ver la nota de Expr. */
+static Value real_if_idle(ParserContext *ctx, Value value)
+{
+    if (!context_idle(ctx) || !value_is_complex(&value)) return value;
+    return value_number(0);
 }
 
 static Value choose(int first, Value a, Value b)

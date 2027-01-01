@@ -145,6 +145,12 @@ static double call(Target *f, double x)
         error_nan(f->kind, "el resultado debe ser un número, no una lista: ", f->name);
         f->errors++;
     }
+    if (value_is_complex(&y)) {
+        if (strcmp(f->kind, "plot") == 0) return NAN; /* solo se dibuja lo real */
+        error_nan(f->kind, "el resultado debe ser un número real, no complejo: ", f->name);
+        f->errors++;
+        return NAN;
+    }
     value_release(y);
     return y.number;
 }
@@ -239,6 +245,10 @@ static int numbers(const char *kind, const ArgList *args, int count, double *out
     for (int i = 0; i < count; i++) {
         if (args->vals[i].list) {
             error_nan(kind, "se esperaba un número, no una lista", NULL);
+            return 0;
+        }
+        if (value_is_complex(&args->vals[i])) {
+            error_nan(kind, "se esperaba un número real", NULL);
             return 0;
         }
         out[i] = args->vals[i].number;
