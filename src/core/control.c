@@ -104,44 +104,35 @@ static Value loop_classic(ParserContext *ctx, const char *init, const char *cond
     return last;
 }
 
-/* La lista de un for puede ocupar varias líneas, pero en una expresión un salto
-   de línea solo vale entre llaves: los demás pasan a ser espacios. */
-static void join_lines(char *s)
-{
-    int braces = 0;
-    for (; *s; s++) {
-        braces += (*s == '{') - (*s == '}');
-        if (*s == '\n' && braces <= 0) *s = ' ';
-    }
-}
-
 /* for (x in lista) { ... } — la lista se evalúa entera antes de empezar, y
    cambiarla en el cuerpo no altera las vueltas. */
 static Value loop_elements(ParserContext *ctx, const char *header, const char *body)
 {
     Value last = value_number(0);
-    const char *s = header;
-    while (isspace((unsigned char)*s)) s++;
+    const char *end = header + strlen(header);
+    const char *s = text_skip_blank(header, end);
 
     /* Variable: [a-zA-Z][a-zA-Z0-9_]* */
     const char *name_begin = s;
     if (isalpha((unsigned char)*s))
         while (isalnum((unsigned char)*s) || *s == '_') s++;
     const char *name_end = s;
-    while (isspace((unsigned char)*s)) s++;
+    s = text_skip_blank(s, end);
 
     int has_in = tolower((unsigned char)s[0]) == 'i' && tolower((unsigned char)s[1]) == 'n'
               && !isalnum((unsigned char)s[2]) && s[2] != '_';
-    if (name_end == name_begin || !has_in || text_is_blank(s + 2, s + strlen(s))) {
+    if (name_end == name_begin || !has_in || text_is_blank(s + 2, end)) {
         report("for: se esperaba (i = 0; i < n; i++) o (x in lista): ", header);
         return last;
     }
 
     char *name = text_slice(name_begin, name_end);
-    char *source = text_slice(s + 2, s + strlen(s));
+    char *source = text_slice(s + 2, end);
     Value list;
     if (name && source) {
-        join_lines(source);
+        /* La lista puede ocupar varias líneas, pero en una expresión un salto
+           de línea solo vale entre llaves. */
+        text_join_lines(source);
         if (eval_piece(ctx, source, &list)) {
             for (size_t i = 0; i < value_count(&list); i++) {
                 Value item = value_number(value_items(&list)[i]);
@@ -159,9 +150,9 @@ Value loop_run(ParserContext *ctx, const char *text)
 {
     /* text = "for" espacios "(" cabecera ")" espacios "{" ... "}" */
     const char *open = strchr(text, '(');
-    const char *close = open ? text_matching_close(open) : NULL;
-    const char *body = close ? strchr(close, '{') : NULL;
-    if (!body) return value_number(0); /* el lexer garantiza la forma; por si acaso */
+    const char *close = open ? text_matching_paren(open) : NULL;
+    const char *body = close ? text_skip_blank(close + 1, close + strlen(close)) : NULL;
+    if (!body || *body != '{') return value_number(0); /* no pasa: ver formal/, captura_ok */
 
     if (loop_depth == 0) {
         loop_iterations = 0;

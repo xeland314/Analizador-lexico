@@ -32,3 +32,13 @@ import Calculadora
 #print axioms Listas.sin_fugas
 #print axioms Listas.agrega_ok
 #print axioms Listas.ponItem_ok
+#print axioms Texto.corte
+#print axioms Texto.por_lineas
+#print axioms Texto.llaves_por_lineas
+#print axioms Texto.busca_spec
+#print axioms Texto.partes_de_sum
+#print axioms Texto.recorta_spec
+#print axioms Texto.recorta_bien
+#print axioms Texto.captura_ok
+#print axioms Texto.captura_bien
+#print axioms Texto.une_ok

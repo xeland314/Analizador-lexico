@@ -363,7 +363,7 @@ Los comentarios van entre almohadillas: `# esto es un comentario #`, en cualquie
 │   ├── cli/                  # Pruebas del ejecutable compilado (make test-cli)
 │   └── sanitize/             # Driver y casos para ASan/UBSan (make sanitize)
 ├── examples/                 # entrada.txt y su salida
-├── formal/                   # Demostraciones en Lean 4: romanos, bases, editor y listas
+├── formal/                   # Demostraciones en Lean 4: romanos, bases, editor, listas y texto
 ├── packaging/                # instalador Linux, página de manual y .desktop
 └── docs/imgs/
 ```
@@ -452,7 +452,7 @@ Si el destino requiere permisos de administrador, la contraseña se pide en una 
 
 ### Demostraciones
 
-[`formal/`](formal/README.md) contiene demostraciones en Lean 4 de la ida y vuelta de los números romanos y de los cambios de base, de que el editor de línea mantiene el texto y el cursor en un estado válido, y de que las listas compartidas se comportan como copias y no dejan fugas de memoria. Se comprueban con `cd formal && lake build`; no hacen falta para compilar la calculadora.
+[`formal/`](formal/README.md) contiene demostraciones en Lean 4 de la ida y vuelta de los números romanos y de los cambios de base, de que el editor de línea mantiene el texto y el cursor en un estado válido, de que las listas compartidas se comportan como copias y no dejan fugas de memoria, y de que los `for` y las llamadas a `sum` se cortan en partes por donde deben. Se comprueban con `cd formal && lake build`; no hacen falta para compilar la calculadora.
 
 ### Edición de línea
 
@@ -575,6 +575,9 @@ literalB = 1.02957670928772
 
 ### Sin publicar
 
+- Los comentarios cuentan como espacios también dentro de un `for` y en `deriv`, `integral`, `sum` y `plot`: `deriv(f # nota #, 3)` valía 0, y un cuerpo o una condición con solo un comentario daba error o ninguna vuelta.
+- `cargar("ruta")` dentro de un `for` o de una función admite rutas con `{`, `}` o `#`.
+- `for (x in [1, 2) { ... }` da un error de sintaxis; antes no hacía nada ni avisaba.
 - Editor de línea: con la línea o la búsqueda llenas, o con una línea del historial demasiado larga, ya no queda un carácter UTF-8 partido. Los bytes que no forman un carácter se descartan.
 - `bin`, `ctn`, `oct` y `hex` escriben todas las cifras de la parte fraccionaria en vez de cortar en 16: lo impreso vuelve a dar el mismo número.
 - `rom(0)` escribe `NULLA` en vez de `N`, que en un literal vale 5 000, y `r"nulla"` vale 0.

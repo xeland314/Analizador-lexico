@@ -876,3 +876,44 @@ test "plot con una expresión" {
     try expectApprox(60, "ep_n = 0\nplot({ ep_n++; x }, 0, 1)\nep_n");
     try expectApprox(5, "ep_f(a) => { plot(a * x, 0, 1); a }\nep_f(5)");
 }
+
+test "Comentarios y comillas no confunden a for, sum y deriv" {
+    // Comentarios junto a un nombre, o con llaves, comas y puntos y comas.
+    _ = try evaluate("cq_f(x) => x^2");
+    try expectApprox(6, "deriv(cq_f # f(x), #, 3)");
+    try expectApprox(6, "sum(cq_i # índice #, 1, 3, cq_i # , ) #)");
+    try expectApprox(3, "cq_s = 0\nfor (cq_i = 0; # ; # cq_i < 3; cq_i++) # { # { cq_s += 1 }\ncq_s");
+    // Donde solo hay un comentario no hay nada.
+    try expectApprox(3, "for (cq_i = 0; cq_i < 3; cq_i++) { # nada # }\ncq_i");
+    try expectApprox(2, "for (cq_i = 0; # siempre #; cq_i++) { cq_i == 2 ? { break } : 0 }\ncq_i");
+    // La lista de un for, en varias líneas.
+    try expectApprox(6, "cq_s = 0\nfor (cq_x # cada # in [1, # { #\n 2, # } #\n 3]) { cq_s += cq_x }\ncq_s");
+}
+
+test "for con algo entre la cabecera y el cuerpo" {
+    const sources = [_][]const u8{
+        "for (fm_i = 0; fm_i < 2; fm_i++) } { 1 }\n",
+        "for (fm_i = 0; fm_i < 2; fm_i++) \"a\" { 1 }\n",
+    };
+    for (sources) |src| {
+        const ctx = try h.run(src);
+        expect(ctx.errors > 0) catch |err| {
+            std.debug.print("sin error: {s}\n", .{src});
+            return err;
+        };
+    }
+}
+
+test "Rutas con llaves, paréntesis o # dentro de un for o una función" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const dir = try tmp.dir.realpathAlloc(std.testing.allocator, ".");
+    defer std.testing.allocator.free(dir);
+    var buf: [1024]u8 = undefined;
+    for ([_][]const u8{ "a}b", "a{b", "a)#b" }) |name| {
+        try tmp.dir.writeFile(.{ .sub_path = name, .data = "rt_n = rt_n + 1" });
+        try expectApprox(2, try std.fmt.bufPrint(&buf,
+            "rt_n = 0\nfor (rt_i = 0; rt_i < 1; rt_i++) {{ cargar(\"{0s}/{1s}\") }}\nrt_f(x) => {{ cargar(\"{0s}/{1s}\"); x }}\nrt_f(1)\nrt_n",
+            .{ dir, name }));
+    }
+}

@@ -55,6 +55,9 @@ for base in 'bin b' 'ctn c' 'oct o' 'hex h'; do
     cifras=$(calc --no-color -e "${base% *}(0.1)" | xargs | cut -d' ' -f2)
     check "${base% *}: ida y vuelta" 1 "$(calc -e "${base#* }\"$cifras\" == 0.1")"
 done
+check "for: corchete sin cerrar" 1 "$(printf 'for (x in [1, 2) { x }\n' | calc --no-color 2>&1 | grep -c 'for detenido')"
+# Cada # queda sin cerrar en su línea: al unirlas no forman un comentario.
+check "for: # sin cerrar"      1    "$(printf 'for (x in [1 # a,\n 2 # , 3]) { x }\n' | calc --no-color 2>&1 | grep -c 'for detenido')"
 check "--version"              calculadora "$(calc --version | cut -d' ' -f1)"
 check "--no-color"             0    "$(calc --no-color "$TMP/f.txt" | grep -c "$(printf '\033')" || true)"
 check "NO_COLOR"               0    "$(echo help | NO_COLOR=1 "$CALC" | grep -c "$(printf '\033')" || true)"
