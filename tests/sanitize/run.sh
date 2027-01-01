@@ -24,6 +24,7 @@ SAN="-fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all 
     "$ROOT/src/core/text.c" \
     "$ROOT/src/math/calculus/calculus.c" \
     "$ROOT/src/math/lists/lists.c" \
+    "$ROOT/src/math/complex/complex.c" \
     "$ROOT/src/math/operators/operators.c" \
     "$ROOT/src/math/builtins/math_builtins.c" \
     "$ROOT/src/math/base_conversion/base_conv.c" \

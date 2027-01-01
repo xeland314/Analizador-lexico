@@ -24,6 +24,12 @@ char *format_number(char *out, size_t cap, double value)
     return out;
 }
 
+char *format_part(char *out, size_t cap, double value, double size)
+{
+    int noise = decimals < 0 && fabs(value) < size * 1e-15;
+    return format_number(out, cap, noise ? 0 : value);
+}
+
 int format_set_decimals(double n)
 {
     if (!(n >= 0 && n <= FORMAT_MAX_DECIMALS) || n != trunc(n)) return 0;

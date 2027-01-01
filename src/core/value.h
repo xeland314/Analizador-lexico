@@ -3,7 +3,10 @@
 
 /**
  * @file value.h
- * @brief Valores del lenguaje: un número o una lista de números.
+ * @brief Valores del lenguaje: un número o una lista de números reales.
+ *
+ * Un número es real si imag == 0 y complejo si no (ver math/complex/complex.h).
+ * Se crean con value_complex, que mantiene esa regla: nunca hay un imag NAN.
  *
  * Un número y una lista de un elemento son lo mismo, y siempre se guardan como
  * número: así [ ] sigue sirviendo para agrupar ([1 + 2] * 3) y x[0] es x.
@@ -28,7 +31,8 @@ typedef struct {
 
 /** Debe coincidir con Value en symbols.zig y en tests/helpers.zig. */
 typedef struct {
-    double number; /* NAN si es una lista */
+    double number; /* NAN si es una lista; la parte real si es complejo */
+    double imag;   /* 0 si es real o una lista */
     List  *list;   /* NULL si es un número */
 } Value;
 
@@ -38,14 +42,27 @@ void  list_release(List *list);
 
 static inline Value value_number(double x)
 {
-    Value v = { x, NULL };
+    Value v = { x, 0, NULL };
     return v;
+}
+
+/** re + im·i. Si alguna parte es NAN, el número NAN. */
+static inline Value value_complex(double re, double im)
+{
+    int undefined = re != re || im != im;
+    Value v = { undefined ? re + im : re, undefined || im == 0 ? 0 : im, NULL };
+    return v;
+}
+
+static inline int value_is_complex(const Value *v)
+{
+    return v->imag != 0;
 }
 
 /** Otra referencia al mismo valor. */
 static inline Value value_copy(const Value *v)
 {
-    Value copy = { v->number, list_retain(v->list) };
+    Value copy = { v->number, v->imag, list_retain(v->list) };
     return copy;
 }
 
@@ -57,7 +74,8 @@ static inline void value_release(Value v)
 /** Lista de `count` elementos (no 1) sin inicializar; el número NAN si no hay memoria. */
 Value value_new_list(size_t count);
 
-/** Cantidad de elementos y acceso a ellos, también para un número (1). */
+/** Cantidad de elementos y acceso a ellos, también para un número (1). De un
+    complejo, value_items solo da la parte real. */
 static inline size_t value_count(const Value *v)
 {
     return v->list ? v->list->count : 1;
@@ -73,14 +91,20 @@ Value value_pair(Value a, Value b);
 /** Añade `item` al final de una lista que no se comparte (la de value_pair). */
 Value value_append(Value list, Value item);
 
-/** El número que es `v`. Si es una lista, error ("what: se esperaba...") y NAN. */
+/** El número real que es `v`. Si no lo es, error ("what: se esperaba...") y NAN. */
 double value_to_number(Value v, const char *what);
 
 /** ¿Es distinto de cero? Una lista como condición es un error y vale 0. */
 int value_truth(Value v);
 
-/** Aplica `f` al número o a cada elemento. */
+/** Aplica `f` al número o a cada elemento. Con un complejo, error y NAN. */
 Value value_map(Value v, double (*f)(double));
+
+/** Como value_map, para una `f` lineal: admite complejos (va por partes). */
+Value value_map_linear(Value v, double (*f)(double));
+
+/** |v|: valor absoluto, o módulo de un complejo. */
+Value value_abs(Value v);
 
 /**
  * Operador binario (ver operators.h). Con listas, elemento a elemento; un
@@ -98,7 +122,7 @@ Value value_index(Value list, Value index);
  */
 int value_set_item(Value *list, Value index, int op, Value value, double *old, double *now);
 
-/** Escribe el valor en stdout: 3, o [1, 2, 3]. */
+/** Escribe el valor en stdout: 3, 1 + 2i o [1, 2, 3]. */
 void value_print(const Value *v);
 
 #endif

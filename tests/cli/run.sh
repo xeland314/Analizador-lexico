@@ -78,6 +78,9 @@ done
 for expr in '1/0' 'sqrt(-1)' 'for (i = 0; i < 2; i++) { }' 'if (0) { cargar("no-existe.txt") }'; do
     check "salida 0: $expr"    0    "$(status "$CALC" -e "$expr")"
 done
+check "imaginarios"            "2i -1 + 0i nan" "$(calc -e 'imaginarios(i)' -e 'sqrt(-4)' -e 'exp(i*pi)' -e 'imaginarios()' -e 'sqrt(-1)' | xargs)"
+check "salida 1: 2i sin activar" 1  "$(status "$CALC" -e 2i)"
+check "ordenar(1 + i)"         nan  "$(calc -e 'imaginarios(i)' -e 'ordenar(1 + i)' 2>/dev/null)"
 check "salida: no hay archivo" 1    "$(status "$CALC" "$TMP/no-existe.txt")"
 check "salida: opción errónea" 2    "$(status "$CALC" --nada)"
 check "salida: -e sin valor"   2    "$(status "$CALC" -e)"

@@ -187,6 +187,26 @@ for (x in v) { print(x) }
 
 Si defines una función llamada `len`, `media`, `ordenar` o `sum`, se usa la tuya.
 
+### Números complejos (experimental)
+
+Están desactivados hasta que se elige un nombre para la unidad imaginaria:
+
+```
+imaginarios(i)          # o imaginarios(j), o el nombre que se quiera
+sqrt(-4)                # 2i
+(1 + 2i) * (3 - i)      # 5 + 5i
+z = exp(i * pi / 4)     # 0.707106781186548 + 0.707106781186547i
+abs(z)                  # 1
+imaginarios()           # los desactiva
+```
+
+- **Operaciones:** `+ - * / ^ == !=`, el signo y `|z|`; las funciones `sqrt`, `exp`, `log`, `sin`, `cos` y `abs`, y además `re(z)`, `im(z)`, `conj(z)` y `arg(z)`. Lo demás (`<`, `%`, `min`, listas, `bin`...) da un error con un complejo.
+- **Resultados que dejan de ser `nan`:** activados, `sqrt(-1)`, `log(-1)` y `(-8)^(1/3)` dan un complejo (el valor principal). Las otras funciones (`asin(2)`) y las listas (`sqrt([-1, 4])`) siguen dando `nan`.
+- **El nombre elegido es de solo lectura**: `for (i = 0; ...)` da un error fuera de una función. Una variable `i` que ya existiera reaparece al desactivarlos.
+- **Dentro de una función** se puede asignar: crea una variable local, así que los parámetros y los `for` con `i` funcionan igual. Tampoco cambia `sum(i, 1, n, ...)`. Pero si una función lee una `i` global, con los complejos activados leerá la unidad.
+- **Al mostrarlos**, una parte menor que 10⁻¹⁵ veces la otra se escribe como 0: `exp(i * pi)` es `-1 + 0i`, porque `pi` no es exacto. Sigue siendo un complejo.
+- Desactivarlos no cambia los complejos ya guardados en variables.
+
 ### Funciones
 
 Predefinidas (sin distinguir mayúsculas): `sin/sen`, `cos`, `tan`, `sec`, `csc/cosec`, `ctg/cot/cotan`, `asin/asen/arcsen`, `acos/arccos`, `atan/arctan`, `atan2(y, x)`, `sinh/senh`, `cosh`, `tanh`, `asinh/asenh`, `acosh`, `atanh`, `sqrt`, `cbrt`, `exp`, `log/ln`, `log10`, `log2`, `abs`, `gamma`, `hypot(x, y)`, `floor`, `ceil`, `trunc`, `round(x)` y `round(x, n)` (`redondear`), `min` y `max` (varios valores), `gcd/mcd`, `lcm/mcm`, `nCr`, `nPr`, `random()` y `random(a, b)` (`aleatorio`). Una predefinida tiene prioridad sobre una de usuario con el mismo nombre y número de argumentos; al definirla se avisa.
@@ -313,9 +333,10 @@ for (x in 2 * v) { print(x) }
 | `plot(f, a, b)` | Gráfica ASCII de `f` (función o expresión en `x`) en [a, b] |
 | `printline()` | Línea divisoria |
 | `tabla_de_valores` | Lista las variables |
+| `imaginarios(i)` / `imaginarios()` | Activa los [números complejos](#números-complejos-experimental), con `i` como unidad / los desactiva |
 | `decimales(n)` / `decimales()` | Fija los decimales de salida (0-16) / vuelve al formato por defecto |
 | `help` / `info` | Resumen con ejemplos y lista de temas |
-| `help <tema>` | Ayuda de un tema: `bases`, `romanos`, `operadores`, `listas`, `funciones`, `control`, `calculo`, `comandos`, `teclado`, `novedades` (basta un prefijo: `help op`); `help todo` los muestra todos; también admite palabras del lenguaje: `help for`, `help bin`, `help sin`, `help +` |
+| `help <tema>` | Ayuda de un tema: `bases`, `romanos`, `operadores`, `listas`, `imaginarios`, `funciones`, `control`, `calculo`, `comandos`, `teclado`, `novedades` (basta un prefijo: `help op`); `help todo` los muestra todos; también admite palabras del lenguaje: `help for`, `help bin`, `help sin`, `help +` |
 | `exit` / `close` / `end` | Termina (también `Ctrl-D`) |
 
 Los comentarios van entre almohadillas: `# esto es un comentario #`, en cualquier parte de una línea. Si una línea tiene un error, se informa y se continúa con la siguiente; esa línea no muestra ningún resultado ni hace su asignación (`x = 1 ++ 2` deja `x` como estaba), aunque sí se conservan los efectos ya completados, como los de `{ a = 1; 1 ++ 2 }` o `x++ 2`. La última línea se evalúa aunque no acabe en salto de línea.
@@ -342,6 +363,7 @@ Los comentarios van entre almohadillas: `# esto es un comentario #`, en cualquie
 │   ├── math/
 │   │   ├── operators/        # apply_operator(): toda la aritmética binaria
 │   │   ├── builtins/         # sin, cos, sqrt, ... (tabla de alias)
+│   │   ├── complex/          # Números complejos: imaginarios(i)
 │   │   ├── lists/            # len, ordenar, media... y las de builtins sobre listas
 │   │   ├── calculus/         # deriv, integral, sum y plot
 │   │   ├── base_conversion/  # Literales b"..", h"..", ... y conversiones
@@ -576,6 +598,7 @@ literalB = 1.02957670928772
 
 ### Sin publicar
 
+- Números complejos, experimentales: `imaginarios(i)` los activa. Ver [Números complejos](#números-complejos-experimental). Las funciones nuevas `re`, `im`, `conj` y `arg` ceden el sitio a las de usuario con el mismo nombre.
 - Con `-e` o un archivo, el código de salida es 1 tras cualquier error mostrado. Antes era 0 si el error estaba dentro de un `for`, de una función o de un archivo de `cargar`, o si no era de sintaxis.
 - Los comentarios cuentan como espacios también dentro de un `for` y en `deriv`, `integral`, `sum` y `plot`: `deriv(f # nota #, 3)` valía 0, y un cuerpo o una condición con solo un comentario daba error o ninguna vuelta.
 - `cargar("ruta")` dentro de un `for` o de una función admite rutas con `{`, `}` o `#`.

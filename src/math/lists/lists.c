@@ -4,6 +4,7 @@
 #include <strings.h>
 #include "math/lists/lists.h"
 #include "math/builtins/math_builtins.h"
+#include "math/complex/complex.h"
 #include "ui/report.h"
 
 static Value fail(const char *name, const char *msg)
@@ -57,17 +58,29 @@ static Value apply_to_each(const char *name, const ArgList *args)
     return out;
 }
 
+static int has_complex(const ArgList *args)
+{
+    for (int i = 0; i < args->count; i++)
+        if (value_is_complex(&args->vals[i])) return 1;
+    return 0;
+}
+
 int evaluate_builtin_values(const char *name, const ArgList *args, Value *out)
 {
     double numbers[MAX_ARGS], result;
-    int lists = 0;
+    int lists = 0, complex = has_complex(args);
+    if (complex && args->count == 1 && builtin_exists(name) && complex_evaluate(name, args->vals[0], out)) return 1;
     for (int i = 0; i < args->count; i++) {
         lists += args->vals[i].list != NULL;
         numbers[i] = args->vals[i].number; /* NAN si es una lista */
     }
     /* Con listas, esta llamada solo dice si la función existe. */
     if (!evaluate_builtin(name, numbers, args->count, &result)) return 0;
-    if (!lists)                         *out = value_number(result);
+    if (complex)                        *out = fail(name, "no admite números complejos");
+    /* Sin resultado real: con imaginarios(i), sqrt(-1) es i. */
+    else if (args->count == 1 && !lists && isnan(result) && !isnan(numbers[0]) && complex_active()
+             && complex_evaluate(name, args->vals[0], out)) return 1;
+    else if (!lists)                    *out = value_number(result);
     else if (builtin_is_variadic(name)) *out = apply_to_all(name, args);
     else                                *out = apply_to_each(name, args);
     return 1;
@@ -153,6 +166,6 @@ int evaluate_list_function(const char *name, const ArgList *args, Value *out)
 {
     size_t i = find(name);
     if (i == NFUNCTIONS || args->count == 0 || (args->count > 1 && !FUNCTIONS[i].variadic)) return 0;
-    *out = FUNCTIONS[i].fn(name, args);
+    *out = has_complex(args) ? fail(name, "no admite números complejos") : FUNCTIONS[i].fn(name, args);
     return 1;
 }

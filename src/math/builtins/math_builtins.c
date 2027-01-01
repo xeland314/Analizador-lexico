@@ -215,7 +215,7 @@ static const Builtin BUILTINS[] = {
 };
 
 /* ¿`name` coincide (sin mayúsculas) con alguno de los alias de `names`? */
-static int matches(const char *name, const char *names)
+int builtin_name_matches(const char *name, const char *names)
 {
     size_t len = strlen(name);
     while (*names) {
@@ -232,7 +232,7 @@ int evaluate_builtin(const char *name, const double *args, int count, double *ou
 {
     for (size_t i = 0; i < sizeof BUILTINS / sizeof *BUILTINS; i++) {
         const Builtin *b = &BUILTINS[i];
-        if (!matches(name, b->names)) continue;
+        if (!builtin_name_matches(name, b->names)) continue;
         if (b->arity == -1) {
             if (count < 1) continue;
             *out = b->fn.fv(args, count);
@@ -253,14 +253,14 @@ int evaluate_builtin(const char *name, const double *args, int count, double *ou
 int builtin_exists(const char *name)
 {
     for (size_t i = 0; i < sizeof BUILTINS / sizeof *BUILTINS; i++)
-        if (matches(name, BUILTINS[i].names)) return 1;
+        if (builtin_name_matches(name, BUILTINS[i].names)) return 1;
     return 0;
 }
 
 int builtin_is_variadic(const char *name)
 {
     for (size_t i = 0; i < sizeof BUILTINS / sizeof *BUILTINS; i++)
-        if (BUILTINS[i].arity == -1 && matches(name, BUILTINS[i].names)) return 1;
+        if (BUILTINS[i].arity == -1 && builtin_name_matches(name, BUILTINS[i].names)) return 1;
     return 0;
 }
 

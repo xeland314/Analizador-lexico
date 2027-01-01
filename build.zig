@@ -11,6 +11,7 @@ const c_sources = [_][]const u8{
     "core/text.c",
     "math/calculus/calculus.c",
     "math/lists/lists.c",
+    "math/complex/complex.c",
     "math/operators/operators.c",
     "math/builtins/math_builtins.c",
     "math/base_conversion/base_conv.c",
