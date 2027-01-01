@@ -10,6 +10,7 @@
 #include "core/symbols.h"
 #include "core/text.h"
 #include "ui/colors.h"
+#include "ui/report.h"
 #include "ui/format.h"
 
 #define MAX_LOAD_DEPTH 16          /* cargar() dentro de cargar() */
@@ -17,7 +18,7 @@
 
 static void report(const char *msg, const char *detail)
 {
-    fprintf(stderr, "%s%s%s%s\n", PROJO, msg, detail ? detail : "", NORMAL);
+    report_error("%s%s", msg, detail ? detail : "");
 }
 
 /* ------------------------------------------------------------------------- */
@@ -62,7 +63,7 @@ static int run_body(ParserContext *ctx, const char *body, Value *last)
 {
     if (loop_aborting) return 0;
     if (++loop_iterations > LOOP_MAX_ITERATIONS) {
-        fprintf(stderr, "%sfor detenido: más de %d iteraciones%s\n", PROJO, LOOP_MAX_ITERATIONS, NORMAL);
+        report_error("for detenido: más de %d iteraciones", LOOP_MAX_ITERATIONS);
         loop_aborting = 1;
         return 0;
     }

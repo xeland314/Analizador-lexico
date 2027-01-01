@@ -11,6 +11,7 @@
 #include "core/symbols.h"
 #include "core/text.h"
 #include "ui/colors.h"
+#include "ui/report.h"
 
 #define SUM_MAX_TERMS  1000000
 #define SIMPSON_DEPTH  50
@@ -21,7 +22,7 @@
 
 static double error_nan(const char *kind, const char *msg, const char *name)
 {
-    fprintf(stderr, "%s%s: %s%s%s\n", PROJO, kind, msg, name ? name : "", NORMAL);
+    report_error("%s: %s%s", kind, msg, name ? name : "");
     return NAN;
 }
 
@@ -35,7 +36,7 @@ int higher_order_usage(const char *kind)
     };
     for (size_t i = 0; i < sizeof USAGE / sizeof *USAGE; i++) {
         if (strcasecmp(kind, USAGE[i].kind) != 0) continue;
-        fprintf(stderr, "%suso: %s%s\n", PROJO, USAGE[i].usage, NORMAL);
+        report_error("uso: %s", USAGE[i].usage);
         return 1;
     }
     return 0;

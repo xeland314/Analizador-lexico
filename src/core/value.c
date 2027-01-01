@@ -5,12 +5,12 @@
 #include <string.h>
 #include "core/value.h"
 #include "math/operators/operators.h"
-#include "ui/colors.h"
+#include "ui/report.h"
 #include "ui/format.h"
 
 static Value fail(const char *msg)
 {
-    fprintf(stderr, "%s%s%s\n", PROJO, msg, NORMAL);
+    report_error("%s", msg);
     return value_number(NAN);
 }
 
@@ -96,7 +96,7 @@ Value value_append(Value v, Value item)
 
 double value_to_number(Value v, const char *what)
 {
-    if (v.list) fprintf(stderr, "%s%s: se esperaba un número, no una lista%s\n", PROJO, what, NORMAL);
+    if (v.list) report_error("%s: se esperaba un número, no una lista", what);
     value_release(v);
     return v.number;
 }

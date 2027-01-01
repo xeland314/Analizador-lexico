@@ -351,6 +351,7 @@ Los comentarios van entre almohadillas: `# esto es un comentario #`, en cualquie
 │       ├── char_width.zig    # Columnas que ocupa cada carácter
 │       ├── help.c/.h         # Texto de ayuda
 │       ├── format.c/.h       # Formato de los números de salida
+│       ├── report.c/.h       # Mensajes de error (los cuenta para el código de salida)
 │       └── colors.c/.h       # Colores ANSI (NO_COLOR, --no-color)
 ├── tests/
 │   ├── main.zig              # Punto de entrada de `zig build test`
@@ -420,7 +421,7 @@ calculadora funciones.txt -e 'f(3)'  # ejecuta el archivo y luego la expresión
 calculadora --version                # también --help y --no-color
 ```
 
-El código de salida es 1 si hubo errores de sintaxis en un archivo o en `-e` (o no se pudo leer el archivo) y 2 si las opciones no son válidas. En WASM no hay opciones.
+El código de salida es 1 si un archivo o un `-e` mostró algún error (de sintaxis, un `for` detenido, listas de distinta longitud, un archivo que no se pudo leer…) y 2 si las opciones no son válidas. Un resultado `inf` o `nan` sin mensaje, como el de `1/0`, no es un error. En WASM no hay opciones.
 
 La versión sale de la etiqueta al publicar un release (`zig build -Dversion=X.Y`); en otro caso es la de desarrollo, definida en `build.zig`.
 
@@ -575,6 +576,7 @@ literalB = 1.02957670928772
 
 ### Sin publicar
 
+- Con `-e` o un archivo, el código de salida es 1 tras cualquier error mostrado. Antes era 0 si el error estaba dentro de un `for`, de una función o de un archivo de `cargar`, o si no era de sintaxis.
 - Los comentarios cuentan como espacios también dentro de un `for` y en `deriv`, `integral`, `sum` y `plot`: `deriv(f # nota #, 3)` valía 0, y un cuerpo o una condición con solo un comentario daba error o ninguna vuelta.
 - `cargar("ruta")` dentro de un `for` o de una función admite rutas con `{`, `}` o `#`.
 - `for (x in [1, 2) { ... }` da un error de sintaxis; antes no hacía nada ni avisaba.

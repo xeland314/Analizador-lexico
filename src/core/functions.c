@@ -10,6 +10,7 @@
 #include "math/calculus/calculus.h"
 #include "math/lists/lists.h"
 #include "ui/colors.h"
+#include "ui/report.h"
 #include "ui/format.h"
 
 #define MAX_DEPTH 128 /* límite de recursión de funciones de usuario */
@@ -29,7 +30,7 @@ extern int yyparse(ParserContext *ctx);
 
 static void read_only(const char *name)
 {
-    fprintf(stderr, "%s%s es de solo lectura (último resultado)%s\n", PROJO, name, NORMAL);
+    report_error("%s es de solo lectura (último resultado)", name);
 }
 
 int variable_set(const char *name, const Value *value)
@@ -44,8 +45,7 @@ int variable_set_item(const char *name, Value index, int op, Value value, double
     Value *variable = symbol_ref(name);
     if (variable) return value_set_item(variable, index, op, value, old, now);
     if (symbol_exists(name)) read_only(name);
-    else fprintf(stderr, "%s%s no está definida: cree antes la lista, p. ej. %s = [1, 2]%s\n",
-                 PROJO, name, name, NORMAL);
+    else report_error("%s no está definida: cree antes la lista, p. ej. %s = [1, 2]", name, name);
     value_release(index);
     value_release(value);
     return 0;
@@ -88,7 +88,7 @@ void function_define_from_text(const char *text)
     char *params = copy_without_spaces(open + 1, close);
     if (name && params) {
         if (*body == '\0') {
-            printf("%sFunción sin cuerpo:%s %s(%s)\n", PROJO, NORMAL, name, params);
+            report_error("Función sin cuerpo: %s(%s)", name, params);
         } else {
             function_define(name, params, body);
             if (!format_is_plain())
@@ -130,8 +130,10 @@ void source_eval(const char *source, int is_sub_eval, int *errors)
 {
     ParserContext ctx = { .is_sub_eval = is_sub_eval };
     if (is_sub_eval == EVAL_SESSION) symbol_get("ans", &ctx.last_result);
+    long before = errors_reported();
     source_run(source, &ctx);
-    if (errors) *errors += ctx.errors;
+    /* Los errores de un for, una función o un cargar() no llegan a ctx. */
+    if (errors) *errors += ctx.errors ? ctx.errors : errors_reported() > before;
     context_release(&ctx);
 }
 
@@ -177,13 +179,12 @@ static int call_begin(const char *name)
 {
     if (function_aborted()) return 0;
     if (depth >= MAX_DEPTH) {
-        fprintf(stderr, "%sRecursión demasiado profunda en %s()%s\n", PROJO, name, NORMAL);
+        report_error("Recursión demasiado profunda en %s()", name);
         aborting = 1;
         return 0;
     }
     if (++calls_made > max_calls()) {
-        fprintf(stderr, "%sCálculo detenido en %s(): más de %ld llamadas en una línea%s\n",
-                PROJO, name, max_calls(), NORMAL);
+        report_error("Cálculo detenido en %s(): más de %ld llamadas en una línea", name, max_calls());
         line_aborted = 1;
         return 0;
     }
@@ -242,7 +243,7 @@ Value function_call(const char *name, const ArgList *args)
 {
     Value result;
     if (args->count > MAX_ARGS) {
-        fprintf(stderr, "%s%s: demasiados argumentos (máximo %d)%s\n", PROJO, name, MAX_ARGS, NORMAL);
+        report_error("%s: demasiados argumentos (máximo %d)", name, MAX_ARGS);
         return value_number(NAN);
     }
     if (evaluate_builtin_values(name, args, &result)) return result;
@@ -257,12 +258,12 @@ Value function_call(const char *name, const ArgList *args)
 
     if (!exists && higher_order_usage(name)) return value_number(NAN);
     if (!exists && (builtin_exists(name) || list_function_exists(name))) {
-        fprintf(stderr, "%s%s: no admite %d argumento%s%s\n", PROJO, name,
-                args->count, args->count == 1 ? "" : "s", NORMAL);
+        report_error("%s: no admite %d argumento%s", name,
+                     args->count, args->count == 1 ? "" : "s");
         return value_number(NAN);
     }
     if (args->count == 0) {
-        fprintf(stderr, "%s%s() no es una función sin argumentos%s\n", PROJO, name, NORMAL);
+        report_error("%s() no es una función sin argumentos", name);
         return value_number(NAN);
     }
     symbol_get(name, &result);
