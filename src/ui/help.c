@@ -233,15 +233,16 @@ static void tema_teclado(void)
 
 static void tema_novedades(void)
 {
-    TITULO("Novedades de la v3.5");
-    NOTA("- break y continue en for, y return en funciones (cambio: son palabras");
-    NOTA("  reservadas, ya no sirven como nombres).");
-    NOTA("- Expresiones en sum, plot, deriv e integral: sum(i, 1, 10, i^2),");
-    NOTA("  plot(x^2 - 1, -2, 2).");
-    NOTA("- Ctrl-R busca en el historial; Ctrl-C abandona un bloque a medias.");
-    NOTA("- Las líneas más largas que la terminal se editan bien, y se pueden");
-    NOTA("  pegar varias a la vez.");
-    NOTA("- Opciones: calculadora -e '2 + 2', archivo, --version, --no-color.");
+    TITULO("Novedades de la v3.6");
+    NOTA("- Listas: v = [1, 2, 3], v[0], 2 * v, len, sum, media y ordenar");
+    NOTA("  (help listas).");
+    NOTA("- Números complejos, experimentales: imaginarios(i) los activa");
+    NOTA("  (help imaginarios).");
+    NOTA("- Las funciones también se definen con =: f(x) = x^2.");
+    NOTA("- bin, ctn, oct y hex escriben todas las cifras de la fracción.");
+    NOTA("- rom(0) escribe NULLA en vez de N, que vale 5 000.");
+    NOTA("- Con -e, un archivo o la entrada redirigida, el código de salida es 1");
+    NOTA("  tras cualquier error mostrado.");
 }
 
 static const struct {
