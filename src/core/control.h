@@ -33,7 +33,7 @@ int load_file(const char *path, int is_sub_eval);
 /**
  * Ejecuta un archivo dado en la línea de órdenes: como load_file, pero sin el
  * aviso final.
- * @return 1 si se pudo leer y no tuvo errores de sintaxis.
+ * @return 1 si se pudo leer y no se mostró ningún error.
  */
 int run_script(const char *path);
 

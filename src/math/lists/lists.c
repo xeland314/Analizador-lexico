@@ -4,11 +4,11 @@
 #include <strings.h>
 #include "math/lists/lists.h"
 #include "math/builtins/math_builtins.h"
-#include "ui/colors.h"
+#include "ui/report.h"
 
 static Value fail(const char *name, const char *msg)
 {
-    fprintf(stderr, "%s%s: %s%s\n", PROJO, name, msg, NORMAL);
+    report_error("%s: %s", name, msg);
     return value_number(NAN);
 }
 

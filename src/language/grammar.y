@@ -54,6 +54,7 @@
     #include "math/builtins/math_builtins.h"
     #include "math/base_conversion/base_conv.h"
     #include "ui/colors.h"
+#include "ui/report.h"
     #include "ui/format.h"
     #include "ui/help.h"
 
@@ -400,7 +401,7 @@ void yyerror(ParserContext *ctx, const char *msg)
     if (on_screen) print_caret(caret);
     char text[512];
     translate_error(msg, text, sizeof text);
-    fprintf(stderr, "%s>> Error de sintaxis: %s%s\n", PROJO, text, NORMAL);
+    report_error(">> Error de sintaxis: %s", text);
     if (!on_screen && len > 0) {
         fprintf(stderr, "   %s\n", shown);
         print_caret(caret);
@@ -431,7 +432,7 @@ static void run_file(ParserContext *ctx, const char *path)
 static void set_decimals(double n)
 {
     if (!format_set_decimals(n))
-        fprintf(stderr, "%sdecimales: se esperaba un entero de 0 a %d%s\n", PROJO, FORMAT_MAX_DECIMALS, NORMAL);
+        report_error("decimales: se esperaba un entero de 0 a %d", FORMAT_MAX_DECIMALS);
 }
 
 static void show_result(ParserContext *ctx, Value value)
@@ -463,11 +464,10 @@ static void jump(ParserContext *ctx, int kind, Value value)
             ctx->jump_value = value;
             return;
         }
-        fprintf(stderr, "%s%s%s\n", PROJO,
+        report_error("%s",
                 kind == JUMP_RETURN   ? "return solo se puede usar en el cuerpo de una función"
                 : kind == JUMP_BREAK  ? "break solo se puede usar en el cuerpo de un for"
-                                      : "continue solo se puede usar en el cuerpo de un for",
-                NORMAL);
+                                      : "continue solo se puede usar en el cuerpo de un for");
         context_fail(ctx);
     }
     value_release(value);

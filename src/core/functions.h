@@ -53,7 +53,8 @@ int variable_set_item(const char *name, Value index, int op, Value value, double
 /**
  * Analiza y ejecuta `source` (una o varias líneas) con un yyparse anidado,
  * como si se hubiera tecleado. `is_sub_eval` es un valor EVAL_* (ver
- * context.h). Suma a *errors (si no es NULL) las líneas con errores.
+ * context.h). Suma a *errors (si no es NULL) las líneas con errores de sintaxis
+ * o, si no hubo, 1 si se mostró algún otro error.
  */
 void source_eval(const char *source, int is_sub_eval, int *errors);
 

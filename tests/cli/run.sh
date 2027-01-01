@@ -64,6 +64,20 @@ check "NO_COLOR"               0    "$(echo help | NO_COLOR=1 "$CALC" | grep -c 
 check "salida: correcto"       0    "$(status "$CALC" "$TMP/f.txt")"
 check "salida: -e con error"   1    "$(status "$CALC" -e '1 ++ 2')"
 check "salida: archivo con error" 1 "$(status "$CALC" "$TMP/mal.txt")"
+printf 'f(x) => x +\nf(1)\n' > "$TMP/mal-f.txt"
+printf 'for (i = 0; i < 2; i++) { 1 + }\n' > "$TMP/mal-for.txt"
+check "salida: función con error" 1 "$(status "$CALC" "$TMP/mal-f.txt")"
+check "salida: for en un archivo" 1 "$(status "$CALC" "$TMP/mal-for.txt")"
+check "salida: error y luego bien" 1 "$(status "$CALC" "$TMP/mal-for.txt" -e '1 + 1')"
+# Un solo -e con un error que no corta el análisis.
+for expr in 'for (i = 0; i < 2; i++) { 1 + }' 'for (x in [1, 2) { x }' 'for (i = 0; i < 2) { 1 }' \
+            'for (ans in [1]) { 1 }' 'cargar("no-existe.txt")' '[1, 2] + [1, 2, 3]' \
+            'sum(nada, 1, 2)' 'deriv(sin)' 'decimales(99)'; do
+    check "salida 1: $expr"    1    "$(status "$CALC" -e "$expr")"
+done
+for expr in '1/0' 'sqrt(-1)' 'for (i = 0; i < 2; i++) { }' 'if (0) { cargar("no-existe.txt") }'; do
+    check "salida 0: $expr"    0    "$(status "$CALC" -e "$expr")"
+done
 check "salida: no hay archivo" 1    "$(status "$CALC" "$TMP/no-existe.txt")"
 check "salida: opción errónea" 2    "$(status "$CALC" --nada)"
 check "salida: -e sin valor"   2    "$(status "$CALC" -e)"

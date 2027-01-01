@@ -16,6 +16,7 @@ const c_sources = [_][]const u8{
     "math/base_conversion/base_conv.c",
     "math/romans/romans.c",
     "ui/colors.c",
+    "ui/report.c",
     "ui/format.c",
     "ui/help.c",
 };
