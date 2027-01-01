@@ -363,7 +363,7 @@ Los comentarios van entre almohadillas: `# esto es un comentario #`, en cualquie
 │   ├── cli/                  # Pruebas del ejecutable compilado (make test-cli)
 │   └── sanitize/             # Driver y casos para ASan/UBSan (make sanitize)
 ├── examples/                 # entrada.txt y su salida
-├── formal/                   # Demostraciones en Lean 4: romanos y cambios de base
+├── formal/                   # Demostraciones en Lean 4: romanos, cambios de base y editor
 ├── packaging/                # instalador Linux, página de manual y .desktop
 └── docs/imgs/
 ```
@@ -452,7 +452,7 @@ Si el destino requiere permisos de administrador, la contraseña se pide en una 
 
 ### Demostraciones
 
-[`formal/`](formal/README.md) contiene demostraciones en Lean 4 de la ida y vuelta de los números romanos y de los cambios de base. Se comprueban con `cd formal && lake build`; no hacen falta para compilar la calculadora.
+[`formal/`](formal/README.md) contiene demostraciones en Lean 4 de la ida y vuelta de los números romanos y de los cambios de base, y de que el editor de línea mantiene el texto y el cursor en un estado válido. Se comprueban con `cd formal && lake build`; no hacen falta para compilar la calculadora.
 
 ### Edición de línea
 
@@ -575,6 +575,7 @@ literalB = 1.02957670928772
 
 ### Sin publicar
 
+- Editor de línea: con la línea o la búsqueda llenas, o con una línea del historial demasiado larga, ya no queda un carácter UTF-8 partido. Los bytes que no forman un carácter se descartan.
 - `bin`, `ctn`, `oct` y `hex` escriben todas las cifras de la parte fraccionaria en vez de cortar en 16: lo impreso vuelve a dar el mismo número.
 - `rom(0)` escribe `NULLA` en vez de `N`, que en un literal vale 5 000, y `r"nulla"` vale 0.
 - Listas como valores: `v = [1, 2, 3]`, `v[0]`, `v[0] = 5`, operaciones y funciones elemento a elemento, `for (x in v)`, y las funciones `len`, `sum(v)`, `media` y `ordenar`; `min`, `max`, `gcd` y `lcm` aceptan listas. Ver [Listas](#listas).

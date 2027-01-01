@@ -23,3 +23,7 @@ import Calculadora
 #print axioms Romanos.las_rayas_importan
 #print axioms Romanos.max_rayas
 #print axioms Romanos.max_letras
+#print axioms Editor.siempre_valido
+#print axioms Editor.feed_inv
+#print axioms Editor.teclear_caracter
+#print axioms Editor.indice_frontera

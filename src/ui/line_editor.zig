@@ -296,6 +296,9 @@ pub const Editor = struct {
     search: ?Search = null,
     params: [8]u8 = undefined,
     params_len: usize = 0,
+    /// Bytes ya recibidos de un carácter UTF-8 que aún no está completo.
+    partial: [4]u8 = undefined,
+    partial_len: usize = 0,
     completer: ?Completer = null,
     /// Candidatos del último Tab ambiguo (para `.list_completions`).
     candidates: Candidates = .{},
@@ -326,7 +329,9 @@ pub const Editor = struct {
     }
 
     /// Procesa un byte de entrada y dice qué debe hacer el llamador.
+    /// El texto es siempre UTF-8 válido si lo es el historial (ver formal/Calculadora/Editor.lean).
     pub fn feed(self: *Editor, byte: u8) Action {
+        if (!isContinuation(byte)) self.partial_len = 0;
         return switch (self.state) {
             .normal => if (self.search != null) self.feedSearch(byte) else self.feedNormal(byte),
             .esc => self.feedEsc(byte),
@@ -429,11 +434,26 @@ pub const Editor = struct {
 
     // --- edición ---
 
-    /// Inserta un byte tecleado. No se repinta hasta tener el carácter completo:
-    /// cada terminal muestra a su manera un UTF-8 a medias.
+    /// Junta los bytes tecleados y devuelve el carácter cuando está completo.
+    /// Los que no forman un carácter UTF-8 se descartan.
+    fn gather(self: *Editor, c: u8) ?[]const u8 {
+        self.partial[self.partial_len] = c;
+        self.partial_len += 1;
+        const n = std.unicode.utf8ByteSequenceLength(self.partial[0]) catch {
+            self.partial_len = 0;
+            return null;
+        };
+        if (self.partial_len < n) return null;
+        self.partial_len = 0;
+        const char = self.partial[0..n];
+        return if (std.unicode.utf8ValidateSlice(char)) char else null;
+    }
+
+    /// Inserta un carácter tecleado: entero, o nada si no cabe.
     fn typed(self: *Editor, c: u8) Action {
-        const action = self.insert(c);
-        return if (endsIncomplete(self.buf[0..self.cursor])) .none else action;
+        const char = self.gather(c) orelse return .none;
+        if (self.len + char.len > max_line - 1) return .none;
+        return if (self.insertSlice(char)) .refresh else .none;
     }
 
     fn insert(self: *Editor, c: u8) Action {
@@ -551,10 +571,13 @@ pub const Editor = struct {
         self.load(self.historyLine(pos));
     }
 
-    /// Una línea del historial, recortada a lo que admite el editor.
+    /// Una línea del historial, recortada a los caracteres enteros que admite el editor.
     fn historyLine(self: *const Editor, pos: usize) []const u8 {
         const entry = self.history.entries[pos];
-        return entry[0..@min(entry.len, max_line - 1)];
+        if (entry.len < max_line) return entry;
+        var end: usize = max_line - 1;
+        while (end > 0 and isContinuation(entry[end])) end -= 1;
+        return entry[0..end];
     }
 
     fn historyNext(self: *Editor) Action {
@@ -589,10 +612,10 @@ pub const Editor = struct {
             0x03, 0x07 => self.search = null, // Ctrl-C, Ctrl-G
             else => {
                 if (c >= 0x20) {
-                    if (search.len == search.query.len) return .none;
-                    search.query[search.len] = c;
-                    search.len += 1;
-                    if (endsIncomplete(search.text())) return .none;
+                    const char = self.gather(c) orelse return .none;
+                    if (search.len + char.len > search.query.len) return .none;
+                    @memcpy(search.query[search.len..][0..char.len], char);
+                    search.len += char.len;
                     // La coincidencia actual puede seguir valiendo.
                     self.searchBack(if (search.match) |m| m + 1 else self.history.len);
                     return .refresh;
@@ -657,14 +680,6 @@ fn nextChar(s: []const u8, i: usize) usize {
     var j = i + 1;
     while (j < s.len and isContinuation(s[j])) j += 1;
     return j;
-}
-
-/// `s` termina en un carácter UTF-8 al que le faltan bytes.
-fn endsIncomplete(s: []const u8) bool {
-    const start = prevChar(s, s.len);
-    if (start == s.len) return false;
-    const n = std.unicode.utf8ByteSequenceLength(s[start]) catch return false;
-    return s.len - start < n;
 }
 
 // ---------------------------------------------------------------------------

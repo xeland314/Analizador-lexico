@@ -1,7 +1,7 @@
 # Demostraciones
 
 Proyecto de [Lean 4](https://lean-lang.org) sin dependencias que comprueba la ida y vuelta de
-los números romanos y de los cambios de base.
+los números romanos y de los cambios de base, y que el editor de línea no estropea el texto.
 
 ```bash
 cd formal
@@ -33,8 +33,22 @@ lake env lean Calculadora/Audit.lean  # axiomas usados; no debe aparecer sorryAx
 | `sin_desborde_inferior` | La resta de `roman_to_u64` nunca baja de cero |
 | `max_rayas`, `max_letras`, `grupo_length` | Por debajo de 2⁵³ bastan 5 líneas de rayas y los búferes de `romans.c` |
 
+## Editor de línea (`Editor.lean`, modelo de `Editor` en `line_editor.zig`)
+
+| Teorema | Qué dice |
+| --- | --- |
+| `siempre_valido` | Con cualquier secuencia de bytes, el texto es UTF-8 válido, cabe en el búfer y el cursor está dentro, entre dos caracteres |
+| `feed_inv` | Cada tecla conserva además la posición en el historial, el borrador, la búsqueda (64 bytes, sin caracteres a medias) y los búferes de parámetros y de bytes pendientes |
+| `teclear_caracter` | Un carácter imprimible se inserta entero donde está el cursor si cabe; si no, no cambia nada |
+| `indice_frontera` | Ctrl-R nunca deja el cursor en mitad de un carácter |
+
+Se supone que el historial es UTF-8 válido y que los nombres que se completan son ASCII. Lo
+primero puede fallar si se edita a mano el archivo del historial: esas líneas se cargan tal cual.
+
 ## Qué no demuestra
 
+- Cómo se pinta la línea (`Painter`) ni lo que devuelve `feed` para repintar: lo cubren los
+  tests con un emulador de terminal.
 - Que el código C sea idéntico a estas definiciones: están escritas a mano siguiéndolo.
 - El redondeo de `double`. Las fracciones se modelan con aritmética exacta; en las bases que no
   son potencia de 2 el programa redondea en cada cifra y el error real puede pasar un poco de la
