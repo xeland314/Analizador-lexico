@@ -10,7 +10,7 @@
 
 /**
  * Registra una función a partir de la definición completa que reconoce el
- * lexer, p. ej. "f(a, b) => {a*b}". El cuerpo puede ocupar varias líneas.
+ * lexer, p. ej. "f(a, b) = {a*b}". El cuerpo puede ocupar varias líneas.
  */
 void function_define_from_text(const char *text);
 

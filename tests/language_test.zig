@@ -209,6 +209,29 @@ test "Definición de funciones reconocida por el lexer" {
     try expectApprox(0, "nueva(3)"); // no existe: 0 * 3
 }
 
+test "Definición de funciones con =" {
+    _ = try evaluate("ig_f(x) = x^2 > 3");
+    try expectApprox(1, "ig_f(2)");
+    _ = try evaluate("  ig_f ( x ,  y )=x-y");
+    try expectApprox(3, "ig_f(5, 2)");
+    _ = try evaluate("ig_f(x) = {\n t = x + 1\n t * 2\n}");
+    try expectApprox(8, "ig_f(3)");
+    // == compara, también dentro de un cuerpo, y la función no cambia.
+    try expectApprox(1, "x = 3\nig_f(x) == 8");
+    try expectApprox(1, "ig_f(x)==8");
+    _ = try evaluate("ig_g(x) = x == 3");
+    try expectApprox(1, "ig_g(3)");
+    // Una variable con paréntesis alrededor de otra cosa no es una definición.
+    for ([_][]const u8{ "ig_f(3) = 2\n", "ig_f(x + 1) = 2\n", "ig_f() = 2\n", "ig_f(x) =\n", "ig_f(x) += 2\n" }) |src|
+        try expect((try h.run(src)).errors > 0);
+    try expectApprox(8, "ig_f(3)");
+    // Ni una palabra reservada es un nombre.
+    for ([_][]const u8{ "if (x) = 3\n", "if (x) => 3\n", "Print(x) = 3\n", "for (x) = 3\n" }) |src|
+        try expect((try h.run(src)).errors > 0);
+    _ = try evaluate("iffy(x) = x + 1");
+    try expectApprox(2, "iffy(1)");
+}
+
 test "Funciones con bloques y llamadas anidadas" {
     _ = try evaluate("cuad(x) => { t = x * x; t }");
     try expectApprox(16, "cuad(4)");

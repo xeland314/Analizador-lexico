@@ -9,7 +9,7 @@
  *   - ADDOP sirve también como signo unario, así que no hay reglas
  *     separadas para '+'/'-' unarios.
  *   - Las asignaciones (=, +=, -=, *=, /=) son un único token ASSIGN.
- *   - La cabecera "f(a, b) => cuerpo" la reconoce el lexer completa
+ *   - La cabecera "f(a, b) = cuerpo" la reconoce el lexer completa
  *     (token FUNCDEF), eliminando el conflicto R/R entre definir y llamar.
  *   - '{' ... '}' es siempre un bloque; un bloque con una sola expresión
  *     cubre el antiguo uso de llaves como agrupación.
@@ -46,6 +46,7 @@
     #include <stdlib.h>
     #include <string.h>
     #include <math.h>
+    #include <ctype.h>
     #include "core/symbols.h"
     #include "core/functions.h"
     #include "core/control.h"
@@ -390,6 +391,21 @@ static void translate_error(const char *msg, char *out, size_t cap)
     out[n] = '\0';
 }
 
+/* ¿Hay en line[col] un "=" tras una llamada, como en f(3) = 2? */
+static int assigns_call(const char *line, size_t col)
+{
+    if (line[col] != '=' || line[col + 1 + strspn(line + col + 1, " \t\r")] == '\0') return 0;
+    while (col > 0 && isspace((unsigned char)line[col - 1])) col--;
+    if (col == 0 || line[col - 1] != ')') return 0;
+    int depth = 0;
+    do {
+        col--;
+        depth += (line[col] == ')') - (line[col] == '(');
+    } while (col > 0 && depth > 0);
+    while (col > 0 && isspace((unsigned char)line[col - 1])) col--;
+    return depth == 0 && col > 0 && (isalnum((unsigned char)line[col - 1]) || line[col - 1] == '_');
+}
+
 void yyerror(ParserContext *ctx, const char *msg)
 {
     if (lexer_cancelled()) return; /* Ctrl-C no es un error de sintaxis */
@@ -413,6 +429,8 @@ void yyerror(ParserContext *ctx, const char *msg)
         fprintf(stderr, "   %s\n", shown);
         print_caret(caret);
     }
+    if (assigns_call(line, col))
+        fprintf(stderr, "Para definir una función, entre paréntesis solo van nombres: f(x) = x^2\n");
 }
 
 /* Los resultados de una función o de un bucle no cuentan como ans. */

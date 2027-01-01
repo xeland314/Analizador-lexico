@@ -80,10 +80,11 @@ static void warn_if_builtin(const char *name, const char *params)
 
 void function_define_from_text(const char *text)
 {
-    /* text = nombre '(' p1 , p2 ... ')' ('=>' | '->') cuerpo; el lexer
-       garantiza los paréntesis y la flecha. */
+    /* text = nombre '(' p1 , p2 ... ')' ('=' | '=>' | '->') cuerpo; el lexer
+       garantiza la cabecera. */
     const char *open = strchr(text, '('), *close = strchr(open, ')');
-    const char *body = strchr(close, '>') + 1;
+    const char *body = close + 1 + strspn(close + 1, " \t") + 1;
+    if (*body == '>') body++;
     while (isspace((unsigned char)*body)) body++;
 
     char *name = copy_without_spaces(text, open);

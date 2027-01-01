@@ -211,10 +211,10 @@ imaginarios()           # los desactiva
 
 Predefinidas (sin distinguir mayúsculas): `sin/sen`, `cos`, `tan`, `sec`, `csc/cosec`, `ctg/cot/cotan`, `asin/asen/arcsen`, `acos/arccos`, `atan/arctan`, `atan2(y, x)`, `sinh/senh`, `cosh`, `tanh`, `asinh/asenh`, `acosh`, `atanh`, `sqrt`, `cbrt`, `exp`, `log/ln`, `log10`, `log2`, `abs`, `gamma`, `hypot(x, y)`, `floor`, `ceil`, `trunc`, `round(x)` y `round(x, n)` (`redondear`), `min` y `max` (varios valores), `gcd/mcd`, `lcm/mcm`, `nCr`, `nPr`, `random()` y `random(a, b)` (`aleatorio`). Una predefinida tiene prioridad sobre una de usuario con el mismo nombre y número de argumentos; al definirla se avisa.
 
-Definidas por el usuario, con `=>` o `->` y hasta 10 parámetros:
+Definidas por el usuario, con `=`, `=>` o `->` (las tres hacen lo mismo) y hasta 10 parámetros:
 
 ```
-cuad(x) => x * x
+cuad(x) = x * x
 hip(a, b) -> sqrt(cuad(a) + cuad(b))
 fact(n) => n <= 1 ? 1 : n * fact(n - 1)
 ```
@@ -398,7 +398,7 @@ La gramática es LALR(1) puro (`%expect 0`, sin GLR). Para lograrlo se reutiliza
 - El lexer agrupa los operadores de un mismo nivel de precedencia en un solo token y pasa el operador concreto en `yylval`: `ADDOP` (`+ -`), `MULOP` (`* / %`), `RELOP` (`< <= > >=`), `EQOP` (`== !=`), `OROP` (`|| nor`), `ASSIGN` (`= += -= *= /=`), `INCDEC` (`++ --`). Cada nivel es **una** regla y toda la aritmética está en `apply_operator()`.
 - `ADDOP` sirve también como signo unario.
 - Las conversiones (`bin`, `hex`, `rom`, `convertir`, ...) son un único token `CONV` que lleva la base.
-- La definición `f(a, b) => cuerpo` la reconoce entera el lexer (token `FUNCDEF`), lo que elimina el conflicto entre definir y llamar a una función.
+- La definición `f(a, b) = cuerpo` (o con `=>` o `->`) la reconoce entera el lexer (token `FUNCDEF`), lo que elimina el conflicto entre definir y llamar a una función.
 - `{ ... }` es siempre un bloque (`;` o salto de línea separan sentencias).
 - Las ramas no elegidas de `if`/`?:` se analizan sin efectos (`ctx->skip`), por lo que la recursión termina.
 - `break`, `continue` y `return` dejan un salto pendiente en `ctx->jump`, que anula igual lo que queda del cuerpo; `loop_run` o `call_user_function` lo atienden cuando acaba el `yyparse` anidado. Va aparte de `skip` porque este se suma y resta por parejas al abrir y cerrar cada rama.
@@ -598,6 +598,7 @@ literalB = 1.02957670928772
 
 ### Sin publicar
 
+- Las funciones también se definen con `=`: `f(x, y) = x + y`. `f(x) == 2` sigue siendo una comparación. Definir una función con el nombre de una palabra reservada (`if(x) => 3`) da ahora un error; antes se aceptaba, pero no se podía llamar.
 - Números complejos, experimentales: `imaginarios(i)` los activa. Ver [Números complejos](#números-complejos-experimental). Las funciones nuevas `re`, `im`, `conj` y `arg` ceden el sitio a las de usuario con el mismo nombre.
 - Con `-e` o un archivo, el código de salida es 1 tras cualquier error mostrado. Antes era 0 si el error estaba dentro de un `for`, de una función o de un archivo de `cargar`, o si no era de sintaxis.
 - Los comentarios cuentan como espacios también dentro de un `for` y en `deriv`, `integral`, `sum` y `plot`: `deriv(f # nota #, 3)` valía 0, y un cuerpo o una condición con solo un comentario daba error o ninguna vuelta.

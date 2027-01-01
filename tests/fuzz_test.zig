@@ -43,6 +43,7 @@ const corpus = [_][]const u8{
     "if ([1, 2]) { [1, } else { [2, 3][1]! }\n2^[1, 2][0]^[3\n{ [1, 2]; v = [3, 4] }[1] = 2",
     "cargar(\"no_existe.txt\")\ncargar(\"\")",
     "imaginarios(i)\nz = 3 - 2.5i\nz^2 / i + [1, z]\nsqrt(-z) < 1e3i\nsum(i, 1, 3, i)\nz[0] = i\nimaginarios()",
+    "f(x) = x^2\nf(x) == 4\nf(3) = 2\n) = 1\n(x) = 2\nif (x) = 3\nf(a, b) = {\n a\n b }\nf(x) =",
     "exit",
 };
 
