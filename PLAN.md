@@ -36,10 +36,9 @@ motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
 
 ## 2. Lenguaje
 
-- [ ] **Definir funciones con `=`** (S): `f(x) = x*2`, `f(x, y) = ...`, además
+- [x] **Definir funciones con `=`** (S): `f(x) = x*2`, `f(x, y) = ...`, además
   de `=>`/`->`. Ampliar el patrón `FUNCDEF` del lexer aceptando `=` cuando no
   le sigue `=` ni `>`, para que `f(x) == 2` siga siendo una comparación.
-  *Anotado como pendiente: no implementar hasta que se pida.*
 - [x] **`ans`: último resultado** (S). `ParserContext.last_result` ya existe;
   exponerlo como variable de solo lectura `ans`.
 - [x] **`break` y `continue`** en `for` (M), y `return` en funciones con cuerpo
@@ -52,6 +51,16 @@ motivación y una forma de abordarlo. Esfuerzo orientativo: **S** (horas),
 - [x] **Listas como valores** (L): `v = [1, 2, 3]`, `v[0]`, `len(v)`,
   `for (x in v)`, y funciones `min`, `max`, `media`, `ordenar`. Requiere que
   `%union` admita un valor lista y gestionar su memoria.
+- [ ] **Listas con complejos y `raices(p)`** (L): que una lista admita números
+  complejos, y con eso `sqrt([-1, 4])`, `[1, 2i]` y las raíces de un polinomio,
+  con los coeficientes de mayor a menor grado: con `imaginarios(i)`,
+  `raices([1, 0, 4])` daría `[2i, -2i]`. Hoy `List` solo guarda reales: hay que
+  cambiar cómo se almacena, decidir qué hacen `ordenar`, `min`, `max`, `bin`...
+  con un complejo y revisar `formal/Calculadora/Listas.lean`. Para `raices`:
+  fórmula hasta grado 2 y método iterativo después (las raíces repetidas
+  pierden precisión), `raices([5])` es `[]`, `raices([0, 0])` un error, y un
+  grado máximo de 50.
+  *Anotado como pendiente: no implementar hasta que se pida.*
 - [ ] **Construir listas** (M): hoy la longitud es fija. Añadir elementos o
   concatenar, y crear rangos (`rango(1, 10)`), con un tope de memoria.
 - [ ] **Texto en `print`** (S): `print("radio =", r)`. El lexer ya reconoce
