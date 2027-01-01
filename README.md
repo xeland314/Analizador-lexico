@@ -598,7 +598,7 @@ literalB = 1.02957670928772
 
 ## Changelog
 
-### Sin publicar
+### v3.6.1 — Cierres y bloqueos con entradas extremas
 
 - Corregido: un error de sintaxis más allá del byte 1024 de una línea leía fuera de la memoria reservada, y con líneas muy largas la calculadora se cerraba. Ahora se muestra el trozo que rodea al error.
 - Corregido: `sum` no terminaba nunca con límites de 2^53 en adelante (`sum(sqrt, 1e17, 1e17)`). Ahora es un error.
