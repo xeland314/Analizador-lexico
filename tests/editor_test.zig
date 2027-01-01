@@ -836,3 +836,66 @@ test "Ctrl-R en pantalla: la búsqueda puede ocupar varias filas" {
     try c.term.expectCursor(2, 0);
     try c.term.expectRow(2, "");
 }
+
+/// El texto es UTF-8 válido y el cursor está entre dos caracteres.
+fn expectWhole(ed: *const le.Editor) !void {
+    try expect(ed.cursor <= ed.len and ed.len < le.max_line);
+    try expect(std.unicode.utf8ValidateSlice(ed.line()[0..ed.cursor]));
+    try expect(std.unicode.utf8ValidateSlice(ed.line()[ed.cursor..]));
+}
+
+test "Con la línea llena, un carácter entra entero o no entra" {
+    var h = le.History.init(std.testing.allocator);
+    defer h.deinit();
+    for ([_][]const u8{ "é", "€", "😀" }) |char| {
+        for (1..char.len + 1) |room| {
+            var ed = le.Editor.init(&h);
+            _ = typeKeys(&ed, "a" ** (le.max_line - 1));
+            for (0..room) |_| _ = ed.feed(0x7f);
+            _ = typeKeys(&ed, char);
+            try expectWhole(&ed);
+            try expectEqual(le.max_line - 1 - room + if (room == char.len) char.len else 0, ed.len);
+        }
+    }
+}
+
+test "Una línea enorme del historial no se recorta a mitad de carácter" {
+    var h = le.History.init(std.testing.allocator);
+    defer h.deinit();
+    h.add("é" ** le.max_line);
+    var ed = le.Editor.init(&h);
+    _ = typeKeys(&ed, UP);
+    try expectWhole(&ed);
+    try expectEqual(le.max_line - 2, ed.len);
+}
+
+test "Ctrl-R: la búsqueda llena no guarda un carácter a medias" {
+    var h = le.History.init(std.testing.allocator);
+    defer h.deinit();
+    var ed = le.Editor.init(&h);
+    _ = typeKeys(&ed, "\x12" ++ "a" ** 63 ++ "é");
+    var buf: [128]u8 = undefined;
+    try expect(std.unicode.utf8ValidateSlice(ed.view(&buf).prompt));
+}
+
+test "Cualquier secuencia de bytes deja texto válido y el cursor entre caracteres" {
+    var h = le.History.init(std.testing.allocator);
+    defer h.deinit();
+    h.add("sin(30º) # ángulo");
+    h.add("€" ** 400);
+    h.add("x = 😀");
+    const keys = [_][]const u8{ LEFT, RIGHT, UP, DOWN, HOME, END, DEL, BS, "\x1bb", "\x1bf", "\x17", "\x12", "\x03", "\t", "é", "€", "😀", "a", "(", " " };
+    var prng = std.Random.DefaultPrng.init(42);
+    const random = prng.random();
+    for (0..200) |_| {
+        var ed = le.Editor.init(&h);
+        if (random.boolean()) _ = typeKeys(&ed, "ñ" ** 510);
+        for (0..200) |_| {
+            if (random.uintLessThan(u8, 4) == 0)
+                _ = ed.feed(random.int(u8))
+            else
+                _ = typeKeys(&ed, keys[random.uintLessThan(usize, keys.len)]);
+            try expectWhole(&ed);
+        }
+    }
+}
