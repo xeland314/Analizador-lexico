@@ -1,7 +1,8 @@
 # Demostraciones
 
 Proyecto de [Lean 4](https://lean-lang.org) sin dependencias que comprueba la ida y vuelta de
-los números romanos y de los cambios de base, y que el editor de línea no estropea el texto.
+los números romanos y de los cambios de base, que el editor de línea no estropea
+el texto y que las listas compartidas se comportan como copias.
 
 ```bash
 cd formal
@@ -44,6 +45,22 @@ lake env lean Calculadora/Audit.lean  # axiomas usados; no debe aparecer sorryAx
 
 Se supone que el historial es UTF-8 válido y que los nombres que se completan son ASCII. Lo
 primero puede fallar si se edita a mano el archivo del historial: esas líneas se cargan tal cual.
+
+## Listas compartidas (`Listas.lean`, modelo de `value.c` y de las variables de `symbols.zig`)
+
+Se comparan dos máquinas que ejecutan las mismas instrucciones: una con memoria, referencias y
+contadores, como el programa, y otra en la que cada variable tiene su propia copia.
+
+| Teorema | Qué dice |
+| --- | --- |
+| `programa_ok` | En cualquier programa las dos dan los mismos valores, y la primera nunca usa una lista liberada, la libera dos veces ni escribe fuera de su búfer |
+| `copia_independiente` | Tras copiar una lista, cambiar un elemento de la copia no altera a ningún otro dueño |
+| `sin_fugas` | Cada contador es exactamente el número de dueños; cuando no queda ninguno, no queda ninguna lista |
+| `agrega_ok`, `ponItem_ok`, … | Cada función por separado, también si falta memoria: el resultado es NaN o no cambia nada, pero las referencias cuadran |
+
+Se supone que la gramática reparte bien las referencias entre estas funciones, y un literal
+`[a, b, c]` se modela como un solo paso. Los `for`, `return` y los argumentos de las funciones
+predefinidas no están en el modelo; los cubre `make sanitize`.
 
 ## Qué no demuestra
 

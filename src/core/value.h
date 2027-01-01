@@ -11,7 +11,7 @@
  *
  * Una lista se comparte contando referencias y se copia solo al cambiar un
  * elemento (value_set_item), así que se comporta como una copia: tras w = v,
- * cambiar w[0] no altera v.
+ * cambiar w[0] no altera v (demostrado en formal/Calculadora/Listas.lean).
  *
  * Quien tiene un Value es dueño de una referencia. Las funciones que reciben
  * un Value por valor se quedan con ella (la liberan o la devuelven); las que
