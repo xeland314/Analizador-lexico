@@ -5,17 +5,26 @@
 #include "core/functions.h"
 #include "ui/colors.h"
 #include "ui/format.h"
+#include "ui/report.h"
 
+#ifdef _WIN32
+#include <io.h>
+#define isatty _isatty
+#elif !defined(__wasi__)
+#include <unistd.h>
+#endif
+
+/* 1 si se mostró algún error, 0 si no. */
 static int run_console(void)
 {
     printf("\t\t%sRECONOCEDOR DE EXPRESIONES MATEMÁTICAS%s\n", SCELESTE, NORMAL);
 
     ParserContext ctx = { .is_sub_eval = EVAL_SESSION };
-    yyparse(&ctx);
+    int failed = yyparse(&ctx) != 0;
     context_release(&ctx);
 
     printf("Se han analizado %s%d%s líneas.\n", NVERDE, ctx.nlines, NORMAL);
-    return 0;
+    return failed || ctx.errors || errors_reported() > 0;
 }
 
 #ifdef __wasi__
@@ -24,7 +33,8 @@ static int run_console(void)
 int main(void)
 {
     setbuf(stdout, NULL);
-    return run_console();
+    run_console();
+    return 0;
 }
 
 #else
@@ -42,8 +52,8 @@ static void usage(FILE *out)
           "  -V, --version   muestra la versión\n"
           "  -h, --help      muestra esta ayuda\n"
           "\n"
-          "Código de salida: 1 si hubo errores de sintaxis en un archivo o en -e, o no\n"
-          "se pudo leer un archivo; 2 si las opciones no son válidas.\n"
+          "Código de salida: 1 si se mostró algún error con -e, un archivo o la entrada\n"
+          "redirigida (en la terminal es siempre 0); 2 si las opciones no son válidas.\n"
           "\n"
           "Ejemplos:\n"
           "  calculadora -e 'sqrt(2) * 3'\n"
@@ -86,7 +96,11 @@ int main(int argc, char **argv)
             return usage_error("opción desconocida: ", arg);
         }
     }
-    if (jobs == 0) return run_console();
+    if (jobs == 0) {
+        int failed = run_console();
+        /* Quien escribe en la terminal ya vio sus errores: no son un fallo. */
+        return failed && !isatty(0);
+    }
 
     int errors = 0;
     only_files = 0;
