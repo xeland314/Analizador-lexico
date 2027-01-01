@@ -1,7 +1,7 @@
 const std = @import("std");
 
 /// Último release más lo que haya después. Los releases la fijan desde la etiqueta con -Dversion.
-const dev_version = "3.5+dev";
+const dev_version = "3.6+dev";
 
 /// Fuentes C escritas a mano (rutas relativas a src/).
 const c_sources = [_][]const u8{

@@ -596,8 +596,9 @@ literalB = 1.02957670928772
 
 ## Changelog
 
-### Sin publicar
+### v3.6 — Listas, números complejos y funciones con =
 
+- Listas como valores: `v = [1, 2, 3]`, `v[0]`, `v[0] = 5`, operaciones y funciones elemento a elemento, `for (x in v)`, y las funciones `len`, `sum(v)`, `media` y `ordenar`; `min`, `max`, `gcd` y `lcm` aceptan listas. Ver [Listas](#listas).
 - Las funciones también se definen con `=`: `f(x, y) = x + y`. `f(x) == 2` sigue siendo una comparación. Definir una función con el nombre de una palabra reservada (`if(x) => 3`) da ahora un error; antes se aceptaba, pero no se podía llamar.
 - Números complejos, experimentales: `imaginarios(i)` los activa. Ver [Números complejos](#números-complejos-experimental). Las funciones nuevas `re`, `im`, `conj` y `arg` ceden el sitio a las de usuario con el mismo nombre.
 - Con la entrada redirigida (`calculadora < archivo` o una tubería), el código de salida es 1 si se mostró algún error; antes era siempre 0. En la terminal sigue siendo 0.
@@ -608,7 +609,7 @@ literalB = 1.02957670928772
 - Editor de línea: con la línea o la búsqueda llenas, o con una línea del historial demasiado larga, ya no queda un carácter UTF-8 partido. Los bytes que no forman un carácter se descartan.
 - `bin`, `ctn`, `oct` y `hex` escriben todas las cifras de la parte fraccionaria en vez de cortar en 16: lo impreso vuelve a dar el mismo número.
 - `rom(0)` escribe `NULLA` en vez de `N`, que en un literal vale 5 000, y `r"nulla"` vale 0.
-- Listas como valores: `v = [1, 2, 3]`, `v[0]`, `v[0] = 5`, operaciones y funciones elemento a elemento, `for (x in v)`, y las funciones `len`, `sum(v)`, `media` y `ordenar`; `min`, `max`, `gcd` y `lcm` aceptan listas. Ver [Listas](#listas).
+- CI: demostraciones en Lean 4 (`formal/`) de los romanos, las bases, el editor de línea, las listas compartidas y las funciones de texto.
 
 ### v3.5 — break, return, expresiones en sum y plot, y consola
 
