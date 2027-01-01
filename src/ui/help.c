@@ -145,16 +145,17 @@ static void tema_funciones(void)
     ITEM("Azar", "random() en [0, 1), random(a, b) (o aleatorio)");
     NOTA("Los ángulos van en radianes; con º, ° o deg se pasan de grados.");
     TITULO("Funciones de usuario");
-    ITEM("f(x) => cuerpo", "define f (también con ->). Varios parámetros:");
-    NOTA("                     g(x, y) => x^2 + y^2. Se pueden redefinir y ser");
+    ITEM("f(x) = cuerpo", "define f (también con => o ->). Varios parámetros:");
+    NOTA("                     g(x, y) = x^2 + y^2. Se pueden redefinir y ser");
     NOTA("                     recursivas (hasta 128 llamadas anidadas).");
+    NOTA("f(x) = 2 redefine f; para comparar, f(x) == 2.");
     NOTA("Si el cuerpo deja llaves abiertas, sigue en las líneas siguientes.");
     NOTA("return expr termina la función con ese valor (ver help control).");
     NOTA("Los parámetros y las variables que crea una función son locales;");
     NOTA("si ya existe una global con ese nombre, la asignación la cambia.");
     NOTA("Límite: 10 000 000 llamadas por línea (variable CALC_MAX_CALLS).");
-    EJ("cuad(x) => x^2      cuad(7)");
-    EJ("fact(n) => n <= 1 ? 1 : n * fact(n - 1)      fact(10)");
+    EJ("cuad(x) = x^2       cuad(7)");
+    EJ("fact(n) = n <= 1 ? 1 : n * fact(n - 1)       fact(10)");
 }
 
 static void tema_control(void)
@@ -192,7 +193,7 @@ static void tema_calculo(void)
     EJ("deriv(sin, 0)     integral(sin, 0, pi)     plot(cos, -pi, pi)");
     EJ("deriv(x^2, 3)     integral(x*sin(x), 0, 1) plot(x^2 - 1, -2, 2)");
     EJ("sum(i, 1, 10, i^2)");
-    EJ("cuad(x) => x^2    sum(cuad, 1, 10)");
+    EJ("cuad(x) = x^2     sum(cuad, 1, 10)");
     NOTA("Un nombre suelto es la función con ese nombre, si la hay. La variable");
     NOTA("(x, i) solo existe en la expresión, que también ve las demás.");
 }
@@ -315,7 +316,7 @@ void show_help(void)
     NOTA("Escriba una expresión y pulse Enter para ver su valor. Ejemplos:");
     EJ("2 + 3 * 4          x = 5; x^2          sin(30º)");
     EJ("b\"1011\" + h\"FF\"    rom(4500)           convertir(42)");
-    EJ("f(x) => x^2        f(12)               plot(sin, -3, 3)");
+    EJ("f(x) = x^2         f(12)               plot(sin, -3, 3)");
     EJ("for (i = 1; i <= 3; i++) { print(i) }");
     print_separator();
     lista_de_temas();

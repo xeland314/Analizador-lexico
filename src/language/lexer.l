@@ -215,9 +215,15 @@ ROMANO          [rR]\"{romCienMillones}{romMillonDecena}{romMillones}{romMilCent
 /* El cero, tal como lo escribe rom(0). No choca con ROMANO: la A no es un símbolo */
 NULLA           [rR]\"(?i:nulla)\"
 
-/* Definición de función: f(a, b) => cuerpo. Si al final de la línea quedan
+/* Definición de función: f(a, b) = cuerpo, o con => o ->. Con "=" tiene que
+   seguir algo que no sea otro "=": f(x) == 2 es una comparación. Si al final de la línea quedan
    llaves abiertas, el cuerpo sigue hasta cerrarlas (CAPTURA_FUNCION). */
-FUNCDEF     {ID}{WS}"("{WS}{ID}({WS}","{WS}{ID})*{WS}")"{WS}("=>"|"->")[^\n]*
+CABECERA    {WS}"("{WS}{ID}({WS}","{WS}{ID})*{WS}")"{WS}
+CUERPO      ("=>"|"->"|"="[^=\n])[^\n]*
+FUNCDEF     {ID}{CABECERA}{CUERPO}
+
+/* Palabras que no pueden ser el nombre de una función: nunca se la podría llamar */
+RESERVADA   (?i:exit|close|end|help|info|print|printline|if|else|for|break|continue|return|pi|euler|deg|nor|xor|bin|trn|ctn|ptl|quin?|snr|hpt|hep|oct|nn[rl]|dec|hx[ld]|hex|rom)|convertir|convert|cambio_de_base
 
 /* Funciones de orden superior: el primer argumento no se evalúa (ver argument) */
 HOF         (?i:deriv|integral|sum|plot){WS}"("
@@ -355,6 +361,11 @@ LOAD        (?i:cargar){WS}"("{WS}\"[^\"\n]*\"{WS}")"
     }
 
     /* --- Identificadores y funciones --- */
+{RESERVADA}{CABECERA}{CUERPO}       {
+        printf("Palabra reservada, no puede ser el nombre de una función: %.*s\n",
+               (int)strcspn(yytext, " \t("), yytext);
+        return TK_ERROR;
+    }
 {FUNCDEF}                           {
         int open = text_brace_balance(yytext);
         if (open <= 0) {
